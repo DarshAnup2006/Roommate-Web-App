@@ -1,0 +1,902 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Nest — Shared Living</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --bg-primary: #ffffff; --bg-secondary: #f7f6f3; --bg-tertiary: #f0ede8; --bg-danger: #fff0ee;
+      --border-tertiary: rgba(0,0,0,0.10); --border-secondary: rgba(0,0,0,0.18);
+      --text-primary: #1a1a1a; --text-secondary: #6b6b6b; --text-danger: #b03020;
+      --radius-md: 8px; --radius-lg: 12px; --radius-xl: 16px;
+      --green: #3B6D11; --green-dark: #27500A; --green-light: #EAF3DE;
+    }
+    body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: var(--bg-tertiary); color: var(--text-primary); min-height: 100vh; display: flex; align-items: flex-start; justify-content: center; padding: 20px 0; }
+    .shell { display: flex; flex-direction: column; min-height: 600px; width: 100%; max-width: 480px; background: var(--bg-secondary); border: 0.5px solid var(--border-tertiary); border-radius: var(--radius-lg); overflow: hidden; box-shadow: 0 4px 24px rgba(0,0,0,0.08); }
+    .topbar { background: var(--bg-primary); border-bottom: 0.5px solid var(--border-tertiary); padding: 12px 16px; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .brand { font-size: 18px; font-weight: 500; }
+    /* CHANGE 2: no dropdown arrow, plain button */
+    .house-pill { display: flex; align-items: center; padding: 5px 12px; border: 0.5px solid var(--border-secondary); border-radius: 20px; font-size: 12px; font-weight: 500; cursor: pointer; background: var(--bg-secondary); max-width: 160px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-family: inherit; color: var(--text-primary); }
+    .topbar-right { display: flex; align-items: center; gap: 8px; }
+    .av { width: 28px; height: 28px; border-radius: 50%; background: var(--green); color: var(--green-light); font-size: 10px; font-weight: 500; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+    .logout-btn { display: flex; align-items: center; gap: 5px; padding: 5px 10px; border: 0.5px solid var(--border-secondary); border-radius: var(--radius-md); background: transparent; font-size: 12px; font-weight: 500; color: var(--text-secondary); cursor: pointer; font-family: inherit; }
+    .logout-btn:hover { border-color: #A32D2D; color: #A32D2D; background: var(--bg-danger); }
+    .content { flex: 1; overflow-y: auto; padding: 16px 14px 80px; }
+    .bottom-nav { position: sticky; bottom: 0; background: var(--bg-primary); border-top: 0.5px solid var(--border-tertiary); display: flex; }
+    .nav-btn { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 10px 4px 12px; background: none; border: none; cursor: pointer; font-size: 10px; font-weight: 500; color: var(--text-secondary); font-family: inherit; }
+    .nav-btn.active { color: var(--green); }
+    .nav-icon { font-size: 18px; line-height: 1; }
+    /* LOGIN */
+    .login-wrap { display: flex; align-items: center; justify-content: center; min-height: 600px; padding: 24px; background: var(--bg-secondary); }
+    .login-card { background: var(--bg-primary); border: 0.5px solid var(--border-tertiary); border-radius: var(--radius-lg); padding: 32px 28px; width: 100%; max-width: 360px; }
+    .brand-block { text-align: center; margin-bottom: 24px; }
+    .brand-icon { width: 48px; height: 48px; background: var(--green); border-radius: 12px; display: inline-flex; align-items: center; justify-content: center; font-size: 22px; margin-bottom: 10px; }
+    .brand-nm { font-size: 24px; font-weight: 500; }
+    .brand-tag { font-size: 13px; color: var(--text-secondary); margin-top: 4px; }
+    .auth-tabs { display: flex; border: 0.5px solid var(--border-tertiary); border-radius: var(--radius-md); overflow: hidden; margin-bottom: 20px; }
+    .auth-tab { flex: 1; padding: 9px; font-size: 13px; font-weight: 500; background: transparent; border: none; cursor: pointer; color: var(--text-secondary); font-family: inherit; }
+    .auth-tab.active { background: var(--green); color: var(--green-light); }
+    .field { margin-bottom: 14px; }
+    .field label { display: block; font-size: 11px; font-weight: 500; color: var(--text-secondary); margin-bottom: 5px; text-transform: uppercase; letter-spacing: .5px; }
+    .field input { width: 100%; padding: 10px 12px; background: var(--bg-secondary); border: 0.5px solid var(--border-secondary); border-radius: var(--radius-md); font-family: inherit; font-size: 14px; color: var(--text-primary); outline: none; }
+    .field input:focus { border-color: var(--green); }
+    .btn-green { width: 100%; padding: 11px; background: var(--green); color: var(--green-light); border: none; border-radius: var(--radius-md); font-family: inherit; font-size: 14px; font-weight: 500; cursor: pointer; }
+    .btn-green:hover { background: var(--green-dark); }
+    .err { font-size: 12px; color: var(--text-danger); margin-top: 8px; text-align: center; }
+    /* CARDS */
+    .card { background: var(--bg-primary); border: 0.5px solid var(--border-tertiary); border-radius: var(--radius-lg); padding: 16px; margin-bottom: 12px; }
+    .card-title { font-size: 16px; font-weight: 500; margin-bottom: 14px; }
+    .sec-label { font-size: 11px; font-weight: 500; color: var(--text-secondary); text-transform: uppercase; letter-spacing: .5px; margin-bottom: 10px; }
+    /* CHANGE 3: Chore controls */
+    .chore-controls { display: flex; flex-direction: column; gap: 10px; margin-bottom: 14px; }
+    .set-weeks-btn { padding: 10px 16px; background: var(--bg-primary); border: 0.5px solid var(--border-secondary); border-radius: var(--radius-md); font-family: inherit; font-size: 13px; font-weight: 500; color: var(--text-primary); cursor: pointer; display: flex; align-items: center; justify-content: space-between; }
+    .set-weeks-btn:hover { border-color: var(--green); color: var(--green); }
+    .add-chore-bar { padding: 11px 16px; background: var(--green); color: var(--green-light); border: none; border-radius: var(--radius-md); font-family: inherit; font-size: 14px; font-weight: 500; cursor: pointer; text-align: left; width: 100%; }
+    .add-chore-bar:hover { background: var(--green-dark); }
+    /* CHANGE 3: Week navigator */
+    .week-nav { display: flex; align-items: center; gap: 6px; margin-bottom: 16px; }
+    .week-nav-arrow { width: 32px; height: 32px; border-radius: var(--radius-md); border: 0.5px solid var(--border-secondary); background: var(--bg-primary); cursor: pointer; font-size: 14px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; color: var(--text-secondary); font-family: inherit; }
+    .week-nav-arrow:hover:not(:disabled) { border-color: var(--green); color: var(--green); }
+    .week-nav-arrow:disabled { opacity: 0.35; cursor: default; }
+    .week-tabs { display: flex; flex: 1; border: 0.5px solid var(--border-tertiary); border-radius: var(--radius-md); overflow: hidden; }
+    .tog-btn { flex: 1; padding: 8px 4px; font-size: 12px; font-weight: 500; background: transparent; border: none; cursor: pointer; color: var(--text-secondary); font-family: inherit; }
+    .tog-btn.active { background: var(--green); color: var(--green-light); }
+    /* CHANGE 3: Chore cards — single assignee */
+    .chore-card { border: 0.5px solid var(--border-tertiary); border-radius: var(--radius-lg); margin-bottom: 10px; overflow: hidden; background: var(--bg-primary); }
+    .chore-header { display: flex; align-items: center; gap: 10px; padding: 12px 14px; }
+    .chk { width: 26px; height: 26px; border-radius: 50%; border: 1.5px solid var(--border-secondary); display: flex; align-items: center; justify-content: center; cursor: pointer; flex-shrink: 0; font-size: 12px; transition: .15s; }
+    .chk.done { background: var(--green); border-color: var(--green); color: #fff; }
+    .chore-name { flex: 1; font-size: 14px; font-weight: 500; }
+    .chore-name.done { text-decoration: line-through; color: var(--text-secondary); }
+    .delete-chore-btn { width: 28px; height: 28px; border-radius: 6px; border: 0.5px solid var(--border-secondary); background: transparent; color: var(--text-secondary); font-size: 14px; cursor: pointer; display: flex; align-items: center; justify-content: center; flex-shrink: 0; transition: .15s; font-family: inherit; }
+    .delete-chore-btn:hover { border-color: #A32D2D; color: #A32D2D; background: var(--bg-danger); }
+    .chore-assignee { padding: 8px 14px 10px; border-top: 0.5px solid var(--border-tertiary); background: var(--bg-secondary); display: flex; align-items: center; gap: 8px; }
+    .assignee-av { width: 22px; height: 22px; border-radius: 50%; font-size: 9px; font-weight: 500; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+    .assignee-name { font-size: 12px; font-weight: 500; color: var(--text-secondary); }
+    .assignee-done { font-size: 11px; color: var(--green); margin-left: auto; }
+    /* MODALS */
+    .modal-bg { position: fixed; inset: 0; background: rgba(0,0,0,.35); z-index: 50; display: flex; align-items: flex-end; justify-content: center; }
+    .modal { background: var(--bg-primary); border-radius: 20px 20px 0 0; padding: 24px 20px 32px; width: 100%; max-width: 480px; }
+    .modal-title { font-size: 17px; font-weight: 500; margin-bottom: 18px; }
+    .modal-field { margin-bottom: 14px; }
+    .modal-field label { display: block; font-size: 11px; font-weight: 500; color: var(--text-secondary); margin-bottom: 5px; text-transform: uppercase; letter-spacing: .5px; }
+    .modal-input { width: 100%; padding: 10px 12px; background: var(--bg-secondary); border: 0.5px solid var(--border-secondary); border-radius: var(--radius-md); font-family: inherit; font-size: 14px; color: var(--text-primary); outline: none; }
+    .modal-input:focus { border-color: var(--green); }
+    .modal-select { width: 100%; padding: 10px 12px; background: var(--bg-secondary); border: 0.5px solid var(--border-secondary); border-radius: var(--radius-md); font-family: inherit; font-size: 14px; color: var(--text-primary); outline: none; appearance: none; cursor: pointer; }
+    .modal-select:focus { border-color: var(--green); }
+    .modal-row { display: flex; gap: 10px; margin-top: 4px; }
+    .btn-outline { flex: 1; padding: 10px; background: transparent; border: 0.5px solid var(--border-secondary); border-radius: var(--radius-md); font-family: inherit; font-size: 14px; font-weight: 500; cursor: pointer; color: var(--text-secondary); }
+    .btn-sm-green { flex: 1; padding: 10px; background: var(--green); border: none; border-radius: var(--radius-md); font-family: inherit; font-size: 14px; font-weight: 500; cursor: pointer; color: var(--green-light); }
+    .btn-sm-green:hover { background: var(--green-dark); }
+    .btn-sm-red { flex: 1; padding: 10px; background: #A32D2D; border: none; border-radius: var(--radius-md); font-family: inherit; font-size: 14px; font-weight: 500; cursor: pointer; color: #FCEBEB; }
+    .modal-err { font-size: 12px; color: var(--text-danger); margin-top: -8px; margin-bottom: 10px; }
+    .modal-bg-center { position: fixed; inset: 0; background: rgba(0,0,0,.35); z-index: 50; display: flex; align-items: center; justify-content: center; }
+    .confirm-modal { background: var(--bg-primary); border-radius: var(--radius-lg); padding: 24px 20px; width: calc(100% - 48px); max-width: 320px; }
+    .logout-modal { background: var(--bg-primary); border-radius: var(--radius-lg); padding: 28px 24px; width: calc(100% - 48px); max-width: 320px; text-align: center; }
+    /* CHANGE 1: direction toggle — "You get" / "You pay" */
+    .direction-toggle { display: flex; border: 0.5px solid var(--border-secondary); border-radius: var(--radius-md); overflow: hidden; margin-top: 6px; }
+    .dir-btn { flex: 1; padding: 9px 6px; font-size: 12px; font-weight: 500; background: transparent; border: none; cursor: pointer; color: var(--text-secondary); font-family: inherit; text-align: center; line-height: 1.3; }
+    .dir-btn.active { background: var(--green); color: var(--green-light); }
+    /* EXPENSES */
+    .exp-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px; }
+    .add-txn-btn { display: flex; align-items: center; gap: 6px; padding: 7px 14px; background: var(--green); color: var(--green-light); border: none; border-radius: var(--radius-md); font-family: inherit; font-size: 13px; font-weight: 500; cursor: pointer; }
+    .add-txn-btn:hover { background: var(--green-dark); }
+    .mem-row { display: flex; align-items: center; justify-content: space-between; padding: 11px 0; border-bottom: 0.5px solid var(--border-tertiary); cursor: pointer; }
+    .mem-row:last-child { border-bottom: none; }
+    .mem-info { display: flex; align-items: center; gap: 10px; }
+    .av-md { width: 36px; height: 36px; border-radius: 50%; font-size: 12px; font-weight: 500; display: flex; align-items: center; justify-content: center; }
+    .mem-name { font-size: 14px; font-weight: 500; }
+    .mem-sub { font-size: 11px; color: var(--text-secondary); margin-top: 1px; }
+    .chip-bal { padding: 4px 10px; border-radius: 12px; font-size: 12px; font-weight: 500; }
+    .chip-owe  { background: #FAECE7; color: #993C1D; }
+    .chip-owed { background: #EAF3DE; color: #3B6D11; }
+    .chip-zero { background: var(--bg-secondary); color: var(--text-secondary); }
+    .back-btn { display: flex; align-items: center; gap: 5px; background: none; border: none; color: var(--text-secondary); font-family: inherit; font-size: 13px; cursor: pointer; margin-bottom: 14px; padding: 0; }
+    .txn-row { display: flex; align-items: center; justify-content: space-between; padding: 9px 0; border-bottom: 0.5px solid var(--border-tertiary); }
+    .txn-row:last-child { border-bottom: none; }
+    .txn-desc { font-size: 13px; font-weight: 500; }
+    .txn-meta { font-size: 11px; color: var(--text-secondary); margin-top: 2px; }
+    .paid-badge { padding: 3px 8px; border-radius: 10px; font-size: 11px; font-weight: 500; background: #EAF3DE; color: #3B6D11; }
+    .new-badge  { padding: 3px 8px; border-radius: 10px; font-size: 11px; font-weight: 500; background: #E6F1FB; color: #185FA5; }
+    .mark-paid-btn { padding: 4px 10px; border: 0.5px solid var(--green); border-radius: 8px; background: transparent; color: var(--green); font-size: 11px; font-weight: 500; cursor: pointer; font-family: inherit; }
+    .mark-paid-btn:hover { background: var(--green); color: var(--green-light); }
+    /* AGREEMENT */
+    .upload-zone { border: 1.5px dashed var(--border-secondary); border-radius: var(--radius-lg); padding: 28px; text-align: center; cursor: pointer; margin-bottom: 14px; }
+    .upload-zone:hover { border-color: var(--green); background: var(--bg-secondary); }
+    .pdf-preview { height: 360px; overflow-y: auto; border: 0.5px solid var(--border-tertiary); border-radius: var(--radius-md); padding: 16px; background: var(--bg-secondary); font-size: 12.5px; line-height: 1.8; white-space: pre-wrap; font-family: monospace; }
+    /* HOUSE TAB */
+    .house-card { display: flex; align-items: center; justify-content: space-between; padding: 13px 14px; background: var(--bg-primary); border: 0.5px solid var(--border-tertiary); border-radius: var(--radius-lg); margin-bottom: 8px; position: relative; }
+    .house-card.sel { border-color: var(--green); background: #EAF3DE; }
+    .house-nm { font-size: 14px; font-weight: 500; }
+    .house-sub { font-size: 11px; color: var(--text-secondary); margin-top: 2px; }
+    .dots-btn { background: none; border: none; font-size: 18px; cursor: pointer; color: var(--text-secondary); padding: 4px 8px; border-radius: 6px; }
+    .dots-btn:hover { background: var(--bg-secondary); }
+    .dropdown { position: absolute; right: 10px; top: 44px; background: var(--bg-primary); border: 0.5px solid var(--border-secondary); border-radius: var(--radius-lg); z-index: 20; min-width: 180px; overflow: hidden; box-shadow: 0 4px 16px rgba(0,0,0,.1); }
+    .dd-item { padding: 11px 14px; font-size: 13px; cursor: pointer; display: flex; align-items: center; gap: 8px; color: var(--text-primary); }
+    .dd-item:hover { background: var(--bg-secondary); }
+    .dd-danger { color: var(--text-danger); }
+    .create-house-btn { display: flex; align-items: center; gap: 8px; padding: 13px 14px; background: transparent; border: 1.5px dashed var(--border-secondary); border-radius: var(--radius-lg); width: 100%; font-family: inherit; font-size: 14px; font-weight: 500; color: var(--green); cursor: pointer; margin-bottom: 8px; }
+    .create-house-btn:hover { background: var(--bg-secondary); }
+    .status-badge { padding: 3px 9px; border-radius: 12px; font-size: 11px; font-weight: 500; }
+    .st-acc  { background: #EAF3DE; color: #3B6D11; }
+    .st-pend { background: #FAEEDA; color: #854F0B; }
+    .member-list-row { display: flex; align-items: center; justify-content: space-between; padding: 9px 0; border-bottom: 0.5px solid var(--border-tertiary); }
+    .member-list-row:last-child { border-bottom: none; }
+    .rm-btn { padding: 4px 10px; border: 0.5px solid #A32D2D; border-radius: 8px; background: transparent; color: #A32D2D; font-size: 11px; cursor: pointer; font-family: inherit; }
+    .rm-btn:hover { background: #A32D2D; color: #fff; }
+  </style>
+</head>
+<body>
+<div id="root"></div>
+<script>
+  const AV_COLORS = [
+    { bg: '#3B6D11', fg: '#EAF3DE' }, { bg: '#993C1D', fg: '#FAECE7' },
+    { bg: '#854F0B', fg: '#FAEEDA' }, { bg: '#185FA5', fg: '#E6F1FB' },
+    { bg: '#534AB7', fg: '#EEEDFE' }
+  ];
+  function avStyle(i) { const c = AV_COLORS[i % AV_COLORS.length]; return `background:${c.bg};color:${c.fg};`; }
+  function initials(n) { return n.split(' ').map(w => w[0]).join('').toUpperCase().slice(0, 2); }
+  function today() { return new Date().toISOString().slice(0, 10); }
+
+  const TEMPLATE = `HOUSING AGREEMENT TEMPLATE
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Entered into as of: [DATE]
+
+Residents:
+  1. ______________________________
+  2. ______________________________
+  3. ______________________________
+
+PROPERTY
+Address: ________________________________
+
+TERM
+Start: ____________  End: ____________
+
+RENT & UTILITIES
+Total monthly rent: $__________
+Each resident's share: $__________
+Due date: the [__] of each month.
+Utilities split equally unless noted.
+
+CHORES
+Residents maintain shared spaces per
+agreed chore schedule.
+
+QUIET HOURS
+Weekdays: [__] PM – [__] AM
+Weekends: [__] PM – [__] AM
+
+SIGNATURES
+_______________________  Date: _______
+_______________________  Date: _______
+_______________________  Date: _______`;
+
+  // ── State ────────────────────────────────────────────────────────────────────
+  let state = {
+    page: 'login', authTab: 'login', loginEmail: '', loginPass: '', loginErr: '',
+    tab: 'chores', activeHouse: 'h1', openDropdown: null, modal: null, modalInput: '',
+    choreWeek: 1, weekPage: 0,
+    selectedMember: null, pdfName: null,
+    showLogoutConfirm: false, deleteChoreId: null,
+    newChoreName: '', newChoreDifficulty: '', newChoreErr: '',
+    // numWeeks per house
+    numWeeks: { h1: 3, h2: 3 },
+    // CHANGE 1: default direction is 'you-get'
+    txnForm: { memberId: '', desc: '', amount: '', direction: 'you-get', err: '' },
+    houses: [
+      {
+        id: 'h1', name: 'Maple Street House',
+        members: [
+          { id: 'm1', name: 'You (Alex)',  email: 'alex@example.com',   status: 'accepted' },
+          { id: 'm2', name: 'Jordan',      email: 'jordan@example.com', status: 'accepted' },
+          { id: 'm3', name: 'Sam',         email: 'sam@example.com',    status: 'accepted' },
+          { id: 'm4', name: 'Riley',       email: 'riley@example.com',  status: 'pending'  },
+        ]
+      },
+      {
+        id: 'h2', name: 'Downtown Loft',
+        members: [
+          { id: 'm1', name: 'You (Alex)', email: 'alex@example.com',   status: 'accepted' },
+          { id: 'm5', name: 'Morgan',     email: 'morgan@example.com', status: 'accepted' },
+        ]
+      }
+    ],
+    // CHANGE 3: chores are house-wide master lists; assignment is computed dynamically per week
+    // doneByWeek: { "1": ["m1"], "2": [] … }
+    chores: {
+      h1: [
+        { id: 'c1', name: 'Vacuum living room', difficulty: 2, doneByWeek: {} },
+        { id: 'c2', name: 'Clean bathrooms',    difficulty: 4, doneByWeek: {} },
+        { id: 'c3', name: 'Take out trash',     difficulty: 1, doneByWeek: {} },
+      ],
+      h2: [
+        { id: 'c7', name: 'Dishes',      difficulty: 1, doneByWeek: {} },
+        { id: 'c8', name: 'Grocery run', difficulty: 3, doneByWeek: {} },
+      ]
+    },
+    txns: {
+      h1: [
+        { id: 't1', from: 'm2', to: 'm1', amount: 10, desc: 'Groceries',    date: '2025-06-01', paid: false, isNew: false },
+        { id: 't2', from: 'm1', to: 'm2', amount: 6,  desc: 'Coffee run',   date: '2025-06-03', paid: false, isNew: false },
+        { id: 't3', from: 'm3', to: 'm1', amount: 20, desc: 'Utilities',    date: '2025-06-05', paid: false, isNew: false },
+        { id: 't4', from: 'm1', to: 'm3', amount: 8,  desc: 'Pizza',        date: '2025-06-07', paid: false, isNew: false },
+        { id: 't5', from: 'm2', to: 'm3', amount: 15, desc: 'Internet',     date: '2025-05-20', paid: true,  isNew: false },
+      ],
+      h2: [
+        { id: 't6', from: 'm5', to: 'm1', amount: 30, desc: 'Rent deposit', date: '2025-06-01', paid: false, isNew: false },
+      ]
+    }
+  };
+
+  // ── Helpers ───────────────────────────────────────────────────────────────────
+  function getHouse()    { return state.houses.find(h => h.id === state.activeHouse) || state.houses[0]; }
+  function getTxns()     { return state.txns[state.activeHouse] || []; }
+  function getNumWeeks() { return state.numWeeks[state.activeHouse] || 3; }
+
+  function netBal(a, b) {
+    const t = getTxns();
+    return t.filter(x => !x.paid && x.from === a && x.to === b).reduce((s, x) => s + x.amount, 0)
+          - t.filter(x => !x.paid && x.from === b && x.to === a).reduce((s, x) => s + x.amount, 0);
+  }
+
+  // CHANGE 3: sorted chore list by difficulty ascending
+  function getSortedChores() {
+    return [...(state.chores[state.activeHouse] || [])].sort((a, b) => a.difficulty - b.difficulty);
+  }
+
+  // CHANGE 3: compute assignments for a given 1-based week number
+  // Returns [{ chore, memberId }, ...] in sorted-chore order
+  function getAssignmentsForWeek(weekNum) {
+    const house = getHouse();
+    const members = house.members.filter(m => m.status === 'accepted');
+    const chores = getSortedChores();
+    const n = members.length;
+    const c = chores.length;
+    if (n === 0 || c === 0) return [];
+
+    // Build personSlots array of length c
+    // If c <= n: slot i → person i (only first c people get a chore)
+    // If c > n: first (c-n) people get 2 chores, rest get 1
+    let personSlots = [];
+    if (c <= n) {
+      for (let i = 0; i < c; i++) personSlots.push(i);
+    } else {
+      const extra = c - n;
+      for (let p = 0; p < n; p++) {
+        personSlots.push(p);
+        if (p < extra) personSlots.push(p);
+      }
+    }
+
+    // Rotate by (weekNum - 1) mod n
+    const shift = (weekNum - 1) % n;
+    return chores.map((chore, slotIdx) => {
+      const personIdx = (personSlots[slotIdx] + shift) % n;
+      return { chore, memberId: members[personIdx].id };
+    });
+  }
+
+  // CHANGE 3: visible weeks in current page window
+  function getVisibleWeeks() {
+    const total = getNumWeeks();
+    const start = state.weekPage * 3 + 1;
+    if (start > total) {
+      // Page out of range — show last 3
+      if (total <= 3) return Array.from({ length: total }, (_, i) => i + 1);
+      return [total - 2, total - 1, total];
+    }
+    const weeks = [];
+    for (let i = start; i < start + 3 && i <= total; i++) weeks.push(i);
+    return weeks;
+  }
+
+  // ── Render ────────────────────────────────────────────────────────────────────
+  function re() { render(); bindEvents(); }
+
+  function render() {
+    const root = document.getElementById('root');
+    if (state.page === 'login') { root.innerHTML = renderLogin(); return; }
+    root.innerHTML = `
+      <div class="shell">
+        ${renderTopbar()}
+        <div class="content" id="content">
+          ${state.tab === 'chores'    ? renderChores()    : ''}
+          ${state.tab === 'expenses'  ? renderExpenses()  : ''}
+          ${state.tab === 'agreement' ? renderAgreement() : ''}
+          ${state.tab === 'house'     ? renderHouse()     : ''}
+        </div>
+        ${renderNav()}
+      </div>
+      ${state.modal             ? renderModal()              : ''}
+      ${state.showLogoutConfirm ? renderLogoutConfirm()      : ''}
+      ${state.deleteChoreId     ? renderDeleteChoreConfirm() : ''}
+    `;
+  }
+
+  function renderLogin() {
+    return `<div class="login-wrap"><div class="login-card">
+      <div class="brand-block">
+        <div class="brand-icon">🏠</div>
+        <div class="brand-nm">Nest</div>
+        <div class="brand-tag">Shared living, simplified</div>
+      </div>
+      <div class="auth-tabs">
+        <button class="auth-tab${state.authTab==='login'?' active':''}" onclick="state.authTab='login';re()">Log In</button>
+        <button class="auth-tab${state.authTab==='signup'?' active':''}" onclick="state.authTab='signup';re()">Sign Up</button>
+      </div>
+      ${state.authTab==='signup'?`<div class="field"><label>Full name</label><input id="inp-name" type="text" placeholder="Alex Johnson"></div>`:''}
+      <div class="field"><label>Email</label><input id="inp-email" type="email" placeholder="you@example.com" value="${state.loginEmail}"></div>
+      <div class="field"><label>Password</label><input id="inp-pass" type="password" placeholder="••••••••"></div>
+      ${state.authTab==='signup'?`<div class="field"><label>Confirm password</label><input id="inp-conf" type="password" placeholder="••••••••"></div>`:''}
+      ${state.loginErr?`<div class="err">${state.loginErr}</div>`:''}
+      <button class="btn-green" style="margin-top:8px" id="login-btn">${state.authTab==='login'?'Log In':'Create Account'}</button>
+    </div></div>`;
+  }
+
+  // CHANGE 2: no dropdown arrow on house pill
+  function renderTopbar() {
+    const h = getHouse();
+    const label = (state.loginEmail || 'me').split('@')[0];
+    return `<div class="topbar">
+      <div class="brand">🏠 Nest</div>
+      <button class="house-pill" onclick="state.tab='house';re()">${h.name}</button>
+      <div class="topbar-right">
+        <div class="av">${initials(label)}</div>
+        <button class="logout-btn" id="logout-btn">→ Log out</button>
+      </div>
+    </div>`;
+  }
+
+  function renderNav() {
+    const tabs = [['chores','🧹','Chores'],['expenses','💸','Expenses'],['agreement','📋','Agreement'],['house','🏠','House']];
+    return `<div class="bottom-nav">
+      ${tabs.map(([t,ic,lb]) => `<button class="nav-btn${state.tab===t?' active':''}" onclick="state.tab='${t}';state.selectedMember=null;re()"><span class="nav-icon">${ic}</span><span>${lb}</span></button>`).join('')}
+    </div>`;
+  }
+
+  // CHANGE 3: fully rewritten chores tab
+  function renderChores() {
+    const house = getHouse();
+    const totalWeeks = getNumWeeks();
+    const visibleWeeks = getVisibleWeeks();
+    const canGoLeft  = state.weekPage > 0;
+    const canGoRight = (state.weekPage + 1) * 3 < totalWeeks;
+
+    // Snap choreWeek to visible range if out of bounds
+    if (!visibleWeeks.includes(state.choreWeek)) state.choreWeek = visibleWeeks[0];
+
+    const assignments = getAssignmentsForWeek(state.choreWeek);
+
+    const choreCards = assignments.map(({ chore, memberId }) => {
+      const member    = house.members.find(m => m.id === memberId);
+      const memberIdx = house.members.findIndex(m => m.id === memberId);
+      const memberName = member ? (member.id === 'm1' ? 'You' : member.name.split(' ')[0]) : '?';
+      const donePeople = (chore.doneByWeek || {})[state.choreWeek] || [];
+      const isMyChore  = memberId === 'm1';
+      const isDone     = donePeople.includes(memberId);
+
+      return `<div class="chore-card">
+        <div class="chore-header">
+          ${isMyChore
+            ? `<div class="chk${isDone?' done':''}" data-chore="${chore.id}">${isDone?'✓':''}</div>`
+            : `<div class="chk${isDone?' done':''}" style="cursor:default;opacity:0.45">${isDone?'✓':''}</div>`
+          }
+          <span class="chore-name${isDone?' done':''}">${chore.name}</span>
+          <button class="delete-chore-btn" data-delete-chore="${chore.id}">✕</button>
+        </div>
+        <div class="chore-assignee">
+          <div class="assignee-av" style="${avStyle(memberIdx)}">${initials(member?member.name:'?')}</div>
+          <span class="assignee-name">${memberName}</span>
+          ${isDone ? `<span class="assignee-done">✓ Done</span>` : ''}
+        </div>
+      </div>`;
+    }).join('');
+
+    return `
+      <div class="chore-controls">
+        <button class="set-weeks-btn" id="set-weeks-btn">
+          <span>Set number of weeks</span>
+          <span style="font-size:12px;color:var(--text-secondary)">${totalWeeks} week${totalWeeks!==1?'s':''}</span>
+        </button>
+        <button class="add-chore-bar" id="add-chore-bar">Add a chore +</button>
+      </div>
+      <div class="week-nav">
+        <button class="week-nav-arrow" id="week-prev" ${canGoLeft?'':'disabled'}>◀</button>
+        <div class="week-tabs">
+          ${visibleWeeks.map(w => `<button class="tog-btn${state.choreWeek===w?' active':''}" data-week="${w}">Week ${w}</button>`).join('')}
+        </div>
+        <button class="week-nav-arrow" id="week-next" ${canGoRight?'':'disabled'}>▶</button>
+      </div>
+      ${assignments.length===0 ? `<div class="card"><p style="font-size:13px;color:var(--text-secondary)">No chores yet. Press "Add a chore +" to get started.</p></div>` : ''}
+      ${choreCards}
+    `;
+  }
+
+  // CHANGE 1: "You get" / "You pay" throughout expenses
+  function renderExpenses() {
+    if (state.selectedMember) {
+      const house = getHouse();
+      const m  = house.members.find(x => x.id === state.selectedMember);
+      const mi = house.members.findIndex(x => x.id === state.selectedMember);
+      const txns = getTxns().filter(t => t.from === state.selectedMember || t.to === state.selectedMember);
+      const net  = netBal('m1', state.selectedMember);
+      const balLabel = net > 0
+        ? `<span style="color:#993C1D">You pay $${net.toFixed(2)}</span>`
+        : net < 0
+        ? `<span style="color:#3B6D11">You get $${Math.abs(net).toFixed(2)}</span>`
+        : `<span style="color:var(--text-secondary)">All settled up</span>`;
+
+      return `
+        <button class="back-btn" onclick="state.selectedMember=null;re()">← Back</button>
+        <div class="card">
+          <div style="display:flex;align-items:center;gap:12px;margin-bottom:16px">
+            <div class="av-md" style="${avStyle(mi)}">${initials(m.name)}</div>
+            <div>
+              <div style="font-size:15px;font-weight:500">${m.name}</div>
+              <div style="font-size:12px">${balLabel}</div>
+            </div>
+          </div>
+          <div class="sec-label">Transaction history</div>
+          ${txns.length===0?`<p style="font-size:13px;color:var(--text-secondary)">No transactions yet.</p>`:''}
+          ${txns.map(t=>`<div class="txn-row">
+            <div>
+              <div style="display:flex;align-items:center;gap:6px">
+                <span class="txn-desc">${t.desc}</span>
+                ${t.isNew?`<span class="new-badge">New</span>`:''}
+              </div>
+              <div class="txn-meta">${t.date} · ${t.from==='m1'?`You → ${m.name}`:`${m.name} → You`}</div>
+            </div>
+            <div style="display:flex;align-items:center;gap:8px">
+              <span style="font-size:14px;font-weight:500">$${t.amount.toFixed(2)}</span>
+              ${t.paid?`<span class="paid-badge">Paid</span>`:`<button class="mark-paid-btn" data-txn="${t.id}">Mark paid</button>`}
+            </div>
+          </div>`).join('')}
+        </div>`;
+    }
+
+    const house  = getHouse();
+    const others = house.members.filter(m => m.status==='accepted' && m.id!=='m1');
+    return `<div class="card">
+      <div class="exp-header">
+        <div class="card-title" style="margin-bottom:0">Split Expenses</div>
+        <button class="add-txn-btn" id="add-txn-btn">+ Add Transaction</button>
+      </div>
+      <div style="height:1px;background:var(--border-tertiary);margin:14px 0"></div>
+      ${others.length===0?`<p style="font-size:13px;color:var(--text-secondary)">No other members yet.</p>`:''}
+      ${others.map((m,i)=>{
+        const net = netBal('m1', m.id);
+        const chip = net > 0
+          ? `<span class="chip-bal chip-owe">You pay $${net.toFixed(2)}</span>`
+          : net < 0
+          ? `<span class="chip-bal chip-owed">You get $${Math.abs(net).toFixed(2)}</span>`
+          : `<span class="chip-bal chip-zero">Settled</span>`;
+        return `<div class="mem-row" data-member="${m.id}">
+          <div class="mem-info">
+            <div class="av-md" style="${avStyle(i+1)}">${initials(m.name)}</div>
+            <div><div class="mem-name">${m.name}</div><div class="mem-sub">tap to see history</div></div>
+          </div>
+          ${chip}
+        </div>`;
+      }).join('')}
+    </div>`;
+  }
+
+  function renderAgreement() {
+    return `
+      <div class="card">
+        <div class="card-title">Housing Agreement</div>
+        <button class="btn-green" style="margin-bottom:12px" id="dl-template">⬇ Download template</button>
+        <div class="upload-zone" id="upload-zone">
+          <div style="font-size:24px;margin-bottom:6px">📄</div>
+          <div style="font-size:13px;color:var(--text-secondary)">${state.pdfName||'Tap to upload signed agreement (PDF)'}</div>
+        </div>
+        <input type="file" id="pdf-input" accept=".pdf" style="display:none">
+      </div>
+      <div class="card">
+        <div class="sec-label">${state.pdfName?`Preview — ${state.pdfName}`:'Template preview'}</div>
+        <div class="pdf-preview">${TEMPLATE}</div>
+      </div>`;
+  }
+
+  function renderHouse() {
+    return `
+      <div class="sec-label" style="margin-bottom:10px">Your Houses</div>
+      <button class="create-house-btn" id="create-house-btn">+ Create a new house</button>
+      ${state.houses.map(h=>`
+        <div class="house-card${h.id===state.activeHouse?' sel':''}">
+          <div style="cursor:pointer;flex:1" onclick="state.activeHouse='${h.id}';state.openDropdown=null;re()">
+            <div class="house-nm">${h.name}${h.id===state.activeHouse?' ✓':''}</div>
+            <div class="house-sub">${h.members.length} member${h.members.length!==1?'s':''}</div>
+          </div>
+          <div style="position:relative">
+            <button class="dots-btn" data-ddid="${h.id}">⋯</button>
+            ${state.openDropdown===h.id?`<div class="dropdown">
+              <div class="dd-item" data-action="add-member"   data-hid="${h.id}">👤 Add member</div>
+              <div class="dd-item" data-action="view-members" data-hid="${h.id}">👥 View members</div>
+              <div class="dd-item" data-action="del-member"   data-hid="${h.id}">🗑 Remove member</div>
+              <div class="dd-item dd-danger" data-action="del-house" data-hid="${h.id}">✕ Delete house</div>
+            </div>`:''}
+          </div>
+        </div>`).join('')}`;
+  }
+
+  function renderModal() {
+    const m = state.modal;
+
+    if (m === 'add-chore') return `<div class="modal-bg"><div class="modal">
+      <div class="modal-title">Add a chore</div>
+      <div class="modal-field">
+        <label>Chore name</label>
+        <input class="modal-input" id="chore-name-inp" placeholder="e.g. Vacuum living room" value="${state.newChoreName}">
+      </div>
+      <div class="modal-field">
+        <label>Difficulty (1 = easiest, 5 = hardest)</label>
+        <input class="modal-input" id="chore-diff-inp" type="number" min="1" max="5" placeholder="1–5" value="${state.newChoreDifficulty}">
+      </div>
+      <p style="font-size:12px;color:var(--text-secondary);margin-bottom:12px">Chores are sorted by difficulty and assigned by rotation.</p>
+      ${state.newChoreErr?`<div class="modal-err">${state.newChoreErr}</div>`:''}
+      <div class="modal-row">
+        <button class="btn-outline" id="modal-cancel">Cancel</button>
+        <button class="btn-sm-green" id="add-chore-submit">Add Chore</button>
+      </div>
+    </div></div>`;
+
+    if (m === 'set-weeks') return `<div class="modal-bg"><div class="modal">
+      <div class="modal-title">Set number of weeks</div>
+      <div class="modal-field">
+        <label>Number of weeks</label>
+        <input class="modal-input" id="weeks-inp" type="number" min="1" max="52" placeholder="e.g. 4" value="${state.modalInput}">
+      </div>
+      <p style="font-size:12px;color:var(--text-secondary);margin-bottom:12px">All weeks share the same chore list with rotating assignments.</p>
+      <div class="modal-row">
+        <button class="btn-outline" id="modal-cancel">Cancel</button>
+        <button class="btn-sm-green" id="modal-ok">Save</button>
+      </div>
+    </div></div>`;
+
+    // CHANGE 1: "You get" / "You pay"
+    if (m === 'add-txn') {
+      const house  = getHouse();
+      const others = house.members.filter(x => x.status==='accepted' && x.id!=='m1');
+      const f = state.txnForm;
+      return `<div class="modal-bg"><div class="modal">
+        <div class="modal-title">Add Transaction</div>
+        <div class="modal-field">
+          <label>Member</label>
+          <select class="modal-select" id="txn-member">
+            <option value="">Select a member…</option>
+            ${others.map(x=>`<option value="${x.id}" ${f.memberId===x.id?'selected':''}>${x.name}</option>`).join('')}
+          </select>
+        </div>
+        <div class="modal-field">
+          <label>Description</label>
+          <input class="modal-input" id="txn-desc" placeholder="e.g. Groceries, utility bill…" value="${f.desc}">
+        </div>
+        <div class="modal-field">
+          <label>Amount ($)</label>
+          <input class="modal-input" id="txn-amount" type="number" min="0.01" step="0.01" placeholder="0.00" value="${f.amount}">
+        </div>
+        <div class="modal-field">
+          <label>Direction</label>
+          <div class="direction-toggle">
+            <button class="dir-btn${f.direction==='you-get'?' active':''}" data-dir="you-get">You get</button>
+            <button class="dir-btn${f.direction==='you-pay'?' active':''}" data-dir="you-pay">You pay</button>
+          </div>
+        </div>
+        ${f.err?`<div class="modal-err">${f.err}</div>`:''}
+        <div class="modal-row">
+          <button class="btn-outline" id="modal-cancel">Cancel</button>
+          <button class="btn-sm-green" id="txn-submit">Add</button>
+        </div>
+      </div></div>`;
+    }
+
+    if (m === 'create-house') return `<div class="modal-bg"><div class="modal">
+      <div class="modal-title">New house</div>
+      <input class="modal-input" id="mi1" placeholder="e.g. Maple Street House" value="${state.modalInput}">
+      <div class="modal-row">
+        <button class="btn-outline" id="modal-cancel">Cancel</button>
+        <button class="btn-sm-green" id="modal-ok">Create</button>
+      </div>
+    </div></div>`;
+
+    if (m === 'add-member') {
+      const h = getHouse();
+      return `<div class="modal-bg"><div class="modal">
+        <div class="modal-title">Invite to ${h.name}</div>
+        <input class="modal-input" id="mi1" placeholder="Email address" type="email" value="${state.modalInput}">
+        <p style="font-size:12px;color:var(--text-secondary);margin-bottom:12px">They'll receive an email invite link.</p>
+        <div class="modal-row">
+          <button class="btn-outline" id="modal-cancel">Cancel</button>
+          <button class="btn-sm-green" id="modal-ok">Send Invite</button>
+        </div>
+      </div></div>`;
+    }
+
+    if (m === 'view-members') {
+      const h = getHouse();
+      return `<div class="modal-bg"><div class="modal">
+        <div class="modal-title">Members — ${h.name}</div>
+        ${h.members.map((mem,i)=>`<div class="member-list-row">
+          <div style="display:flex;align-items:center;gap:10px">
+            <div class="av-md" style="${avStyle(i)}">${initials(mem.name)}</div>
+            <div><div style="font-size:13px;font-weight:500">${mem.name}</div><div style="font-size:11px;color:var(--text-secondary)">${mem.email}</div></div>
+          </div>
+          <span class="status-badge ${mem.status==='accepted'?'st-acc':'st-pend'}">${mem.status==='accepted'?'✓ Accepted':'⏳ Pending'}</span>
+        </div>`).join('')}
+        <div class="modal-row" style="margin-top:16px"><button class="btn-sm-green" id="modal-cancel">Done</button></div>
+      </div></div>`;
+    }
+
+    if (m === 'del-member') {
+      const h = getHouse();
+      const others = h.members.filter(x => x.id !== 'm1');
+      return `<div class="modal-bg"><div class="modal">
+        <div class="modal-title">Remove member</div>
+        ${others.length===0?`<p style="font-size:13px;color:var(--text-secondary)">No other members to remove.</p>`:''}
+        ${others.map((mem,i)=>`<div class="member-list-row">
+          <div style="display:flex;align-items:center;gap:10px">
+            <div class="av-md" style="${avStyle(i+1)}">${initials(mem.name)}</div>
+            <span style="font-size:13px">${mem.name}</span>
+          </div>
+          <button class="rm-btn" data-rmid="${mem.id}">Remove</button>
+        </div>`).join('')}
+        <div class="modal-row" style="margin-top:16px"><button class="btn-sm-green" id="modal-cancel">Done</button></div>
+      </div></div>`;
+    }
+
+    return '';
+  }
+
+  function renderLogoutConfirm() {
+    return `<div class="modal-bg-center"><div class="logout-modal">
+      <div style="font-size:28px;margin-bottom:10px">👋</div>
+      <div style="font-size:16px;font-weight:500;margin-bottom:8px">Log out of Nest?</div>
+      <div style="font-size:13px;color:var(--text-secondary);margin-bottom:20px">You'll be returned to the login screen.</div>
+      <div class="modal-row">
+        <button class="btn-outline" id="logout-cancel">Cancel</button>
+        <button class="btn-sm-red"  id="logout-confirm">Log out</button>
+      </div>
+    </div></div>`;
+  }
+
+  function renderDeleteChoreConfirm() {
+    const chore = (state.chores[state.activeHouse]||[]).find(c => c.id===state.deleteChoreId);
+    return `<div class="modal-bg-center"><div class="confirm-modal">
+      <div style="font-size:15px;font-weight:500;margin-bottom:6px">Delete chore?</div>
+      <div style="font-size:13px;color:var(--text-secondary);margin-bottom:18px">"${chore?chore.name:'this chore'}" will be removed for everyone.</div>
+      <div class="modal-row">
+        <button class="btn-outline" id="delete-chore-cancel">Cancel</button>
+        <button class="btn-sm-red"  id="delete-chore-confirm">Delete</button>
+      </div>
+    </div></div>`;
+  }
+
+  // ── Event Binding ─────────────────────────────────────────────────────────────
+  function bindEvents() {
+    // Login
+    const lb = document.getElementById('login-btn');
+    if (lb) lb.onclick = () => {
+      const email = document.getElementById('inp-email')?.value || '';
+      const pass  = document.getElementById('inp-pass')?.value  || '';
+      if (!email || !pass) { state.loginErr = 'Please enter email and password.'; re(); return; }
+      state.loginEmail = email; state.loginPass = pass; state.loginErr = ''; state.page = 'app'; re();
+    };
+
+    // Logout
+    const logoutBtn = document.getElementById('logout-btn');
+    if (logoutBtn) logoutBtn.onclick = () => { state.showLogoutConfirm = true; re(); };
+    const lc = document.getElementById('logout-cancel');
+    if (lc) lc.onclick = () => { state.showLogoutConfirm = false; re(); };
+    const lcf = document.getElementById('logout-confirm');
+    if (lcf) lcf.onclick = () => {
+      Object.assign(state, { page:'login', showLogoutConfirm:false, loginEmail:'', loginPass:'', loginErr:'', tab:'chores', selectedMember:null, modal:null });
+      re();
+    };
+
+    // CHANGE 3: Set weeks
+    const swb = document.getElementById('set-weeks-btn');
+    if (swb) swb.onclick = () => { state.modalInput = String(getNumWeeks()); state.modal = 'set-weeks'; re(); };
+
+    // CHANGE 3: Add chore bar
+    const acb = document.getElementById('add-chore-bar');
+    if (acb) acb.onclick = () => { state.newChoreName=''; state.newChoreDifficulty=''; state.newChoreErr=''; state.modal='add-chore'; re(); };
+
+    // CHANGE 3: Add chore form
+    const cni = document.getElementById('chore-name-inp');
+    if (cni) cni.oninput = () => { state.newChoreName = cni.value; };
+    const cdi = document.getElementById('chore-diff-inp');
+    if (cdi) cdi.oninput = () => { state.newChoreDifficulty = cdi.value; };
+    const acs = document.getElementById('add-chore-submit');
+    if (acs) acs.onclick = () => {
+      const name = state.newChoreName.trim();
+      const diff = parseInt(state.newChoreDifficulty);
+      if (!name)              { state.newChoreErr = 'Please enter a chore name.';           re(); return; }
+      if (!diff||diff<1||diff>5) { state.newChoreErr = 'Difficulty must be between 1 and 5.'; re(); return; }
+      if (!state.chores[state.activeHouse]) state.chores[state.activeHouse] = [];
+      state.chores[state.activeHouse].push({ id:'c'+Date.now(), name, difficulty:diff, doneByWeek:{} });
+      state.modal = null; re();
+    };
+
+    // CHANGE 3: Week nav arrows
+    const prevBtn = document.getElementById('week-prev');
+    if (prevBtn) prevBtn.onclick = () => {
+      if (state.weekPage > 0) {
+        state.weekPage--;
+        state.choreWeek = getVisibleWeeks()[0];
+        re();
+      }
+    };
+    const nextBtn = document.getElementById('week-next');
+    if (nextBtn) nextBtn.onclick = () => {
+      if ((state.weekPage+1)*3 < getNumWeeks()) {
+        state.weekPage++;
+        state.choreWeek = getVisibleWeeks()[0];
+        re();
+      }
+    };
+
+    // CHANGE 3: Week tab buttons
+    document.querySelectorAll('.tog-btn[data-week]').forEach(el => {
+      el.onclick = () => { state.choreWeek = parseInt(el.dataset.week); re(); };
+    });
+
+    // CHANGE 3: Toggle my chore done (only when I'm the assignee)
+    document.querySelectorAll('.chk[data-chore]').forEach(el => {
+      el.onclick = () => {
+        const cid  = el.dataset.chore;
+        const week = state.choreWeek;
+        state.chores[state.activeHouse] = state.chores[state.activeHouse].map(c => {
+          if (c.id !== cid) return c;
+          const doneByWeek = { ...(c.doneByWeek||{}) };
+          const donePeople = doneByWeek[week] || [];
+          const alreadyDone = donePeople.includes('m1');
+          doneByWeek[week] = alreadyDone ? donePeople.filter(x=>x!=='m1') : [...donePeople,'m1'];
+          return { ...c, doneByWeek };
+        });
+        re();
+      };
+    });
+
+    // CHANGE 3: Delete chore
+    document.querySelectorAll('.delete-chore-btn').forEach(el => {
+      el.onclick = (e) => { e.stopPropagation(); state.deleteChoreId = el.dataset.deleteChore; re(); };
+    });
+    const dcc = document.getElementById('delete-chore-cancel');
+    if (dcc) dcc.onclick = () => { state.deleteChoreId = null; re(); };
+    const dcf = document.getElementById('delete-chore-confirm');
+    if (dcf) dcf.onclick = () => {
+      state.chores[state.activeHouse] = (state.chores[state.activeHouse]||[]).filter(c=>c.id!==state.deleteChoreId);
+      state.deleteChoreId = null; re();
+    };
+
+    // Expenses — Add Transaction
+    const atb = document.getElementById('add-txn-btn');
+    if (atb) atb.onclick = () => { state.txnForm={memberId:'',desc:'',amount:'',direction:'you-get',err:''}; state.modal='add-txn'; re(); };
+
+    const tm = document.getElementById('txn-member');
+    if (tm) tm.onchange = () => { state.txnForm.memberId = tm.value; };
+    const td = document.getElementById('txn-desc');
+    if (td) td.oninput = () => { state.txnForm.desc = td.value; };
+    const ta = document.getElementById('txn-amount');
+    if (ta) ta.oninput = () => { state.txnForm.amount = ta.value; };
+    document.querySelectorAll('.dir-btn').forEach(el => {
+      el.onclick = () => { state.txnForm.direction = el.dataset.dir; re(); };
+    });
+
+    // CHANGE 1: "you-get" = they owe me (from:member→me), "you-pay" = I owe them (from:me→member)
+    const ts = document.getElementById('txn-submit');
+    if (ts) ts.onclick = () => {
+      const f = state.txnForm;
+      if (!f.memberId)      { state.txnForm.err='Please select a member.';      re(); return; }
+      if (!f.desc.trim())   { state.txnForm.err='Please enter a description.';  re(); return; }
+      const amt = parseFloat(f.amount);
+      if (!amt||amt<=0)     { state.txnForm.err='Please enter a valid amount.'; re(); return; }
+      const from = f.direction==='you-get' ? f.memberId : 'm1';
+      const to   = f.direction==='you-get' ? 'm1'       : f.memberId;
+      const newT = { id:'t'+Date.now(), from, to, amount:amt, desc:f.desc.trim(), date:today(), paid:false, isNew:true };
+      if (!state.txns[state.activeHouse]) state.txns[state.activeHouse] = [];
+      state.txns[state.activeHouse] = [newT, ...state.txns[state.activeHouse]];
+      state.modal = null; state.txnForm={memberId:'',desc:'',amount:'',direction:'you-get',err:''}; re();
+    };
+
+    document.querySelectorAll('.mem-row[data-member]').forEach(el => { el.onclick=()=>{ state.selectedMember=el.dataset.member; re(); }; });
+    document.querySelectorAll('.mark-paid-btn[data-txn]').forEach(el => {
+      el.onclick=(e)=>{ e.stopPropagation(); state.txns[state.activeHouse]=state.txns[state.activeHouse].map(t=>t.id===el.dataset.txn?{...t,paid:true,isNew:false}:t); re(); };
+    });
+
+    // Agreement
+    const dl = document.getElementById('dl-template');
+    if (dl) dl.onclick = () => { const a=document.createElement('a'); a.href='data:text/plain;charset=utf-8,'+encodeURIComponent(TEMPLATE); a.download='housing_agreement_template.txt'; a.click(); };
+    const uz = document.getElementById('upload-zone');
+    const pi = document.getElementById('pdf-input');
+    if (uz&&pi) { uz.onclick=()=>pi.click(); pi.onchange=()=>{ if(pi.files[0]){state.pdfName=pi.files[0].name;re();} }; }
+
+    // House tab
+    const chb = document.getElementById('create-house-btn');
+    if (chb) chb.onclick = () => { state.modal='create-house'; state.modalInput=''; re(); };
+
+    document.querySelectorAll('.dots-btn[data-ddid]').forEach(el => {
+      el.onclick=(e)=>{ e.stopPropagation(); const id=el.dataset.ddid; state.openDropdown=state.openDropdown===id?null:id; re(); };
+    });
+
+    document.querySelectorAll('.dd-item[data-action]').forEach(el => {
+      el.onclick=(e)=>{
+        e.stopPropagation();
+        const{action,hid}=el.dataset;
+        state.activeHouse=hid; state.openDropdown=null;
+        if(action==='add-member')      { state.modal='add-member'; state.modalInput=''; }
+        else if(action==='view-members') state.modal='view-members';
+        else if(action==='del-member')   state.modal='del-member';
+        else if(action==='del-house') {
+          state.houses=state.houses.filter(h=>h.id!==hid);
+          if(state.houses.length) state.activeHouse=state.houses[0].id;
+          state.modal=null;
+        }
+        re();
+      };
+    });
+
+    // Generic modal cancel
+    const mc = document.getElementById('modal-cancel');
+    if (mc) mc.onclick = () => { state.modal=null; re(); };
+
+    // Generic inputs
+    const mi1 = document.getElementById('mi1');
+    if (mi1) mi1.oninput = () => { state.modalInput = mi1.value; };
+    const wi = document.getElementById('weeks-inp');
+    if (wi) wi.oninput = () => { state.modalInput = wi.value; };
+
+    // Generic modal OK
+    const mok = document.getElementById('modal-ok');
+    if (mok) mok.onclick = () => {
+      if (state.modal==='set-weeks') {
+        const n = parseInt(state.modalInput);
+        if (n>=1 && n<=52) { state.numWeeks[state.activeHouse]=n; state.weekPage=0; state.choreWeek=1; }
+      } else if (state.modal==='create-house' && state.modalInput.trim()) {
+        const id='h'+Date.now();
+        state.houses.push({ id, name:state.modalInput.trim(), members:[{id:'m1',name:'You (Alex)',email:state.loginEmail,status:'accepted'}] });
+        state.chores[id]=[]; state.txns[id]=[]; state.numWeeks[id]=3; state.activeHouse=id;
+      } else if (state.modal==='add-member' && state.modalInput.trim()) {
+        const nm={id:'m'+Date.now(),name:state.modalInput.split('@')[0],email:state.modalInput.trim(),status:'pending'};
+        state.houses=state.houses.map(h=>h.id!==state.activeHouse?h:{...h,members:[...h.members,nm]});
+      }
+      state.modal=null; state.modalInput=''; re();
+    };
+
+    document.querySelectorAll('.rm-btn[data-rmid]').forEach(el => {
+      el.onclick=()=>{ state.houses=state.houses.map(h=>h.id!==state.activeHouse?h:{...h,members:h.members.filter(m=>m.id!==el.dataset.rmid)}); re(); };
+    });
+
+    const cont = document.getElementById('content');
+    if (cont) cont.onclick=()=>{ if(state.openDropdown){state.openDropdown=null;re();} };
+  }
+
+  re();
+</script>
+</body>
+</html>
