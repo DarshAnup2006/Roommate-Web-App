@@ -896,7 +896,694 @@ _______________________  Date: _______`;
     if (cont) cont.onclick=()=>{ if(state.openDropdown){state.openDropdown=null;re();} };
   }
 
-  re();
+  // Backend integration override
+  const API_BASE = 'http://localhost:8080';
+  const TOKEN_KEY = 'nest.jwt';
+  const USER_KEY = 'nest.user';
+
+  Object.assign(state, {
+    page: localStorage.getItem(TOKEN_KEY) ? 'app' : 'login',
+    authTab: 'login',
+    token: localStorage.getItem(TOKEN_KEY) || '',
+    currentUser: JSON.parse(localStorage.getItem(USER_KEY) || 'null'),
+    loading: false,
+    authLoading: false,
+    appErr: '',
+    inviteMsg: '',
+    loginErr: '',
+    verificationEmail: '',
+    verificationCode: '',
+    activeHouse: null,
+    selectedMember: null,
+    houses: [],
+    chores: {},
+    txns: {},
+    numWeeks: {},
+    deleteChoreId: null
+  });
+
+  function escapeHtml(value) {
+    return String(value ?? '').replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+  }
+
+  async function api(path, options = {}) {
+    const headers = { 'Content-Type': 'application/json', ...(options.headers || {}) };
+    const token = localStorage.getItem(TOKEN_KEY);
+    if (token) headers.Authorization = `Bearer ${token}`;
+
+    const response = await fetch(`${API_BASE}${path}`, { ...options, headers });
+    const text = await response.text();
+    const data = text ? JSON.parse(text) : null;
+    if (!response.ok) throw new Error(data?.error || `Request failed with status ${response.status}`);
+    return data;
+  }
+
+  function normalizeStatus(status) {
+    return String(status || '').toUpperCase() === 'ACTIVE' ? 'accepted' : String(status || 'pending').toLowerCase();
+  }
+
+  function normalizeHouse(house) {
+    const members = (house.members || []).map(member => ({
+      id: String(member.id),
+      userId: member.userId,
+      name: member.userId === state.currentUser?.id ? `You (${member.name || 'Me'})` : (member.name || member.email),
+      email: member.email || '',
+      status: normalizeStatus(member.status)
+    }));
+    return { id: String(house.id), name: house.name, members };
+  }
+
+  function currentMember(house = getHouse()) {
+    return house?.members?.find(member => member.userId === state.currentUser?.id);
+  }
+
+  function memberByUserId(userId, house = getHouse()) {
+    return house?.members?.find(member => member.userId === userId);
+  }
+
+  function normalizeChore(chore, house = getHouse()) {
+    const doneByWeek = {};
+    (chore.completions || []).forEach(completion => {
+      if (!completion.completed) return;
+      const member = memberByUserId(completion.userId, house);
+      if (!member) return;
+      const week = completion.weekNumber;
+      doneByWeek[week] = [...(doneByWeek[week] || []), member.id];
+    });
+    return {
+      id: String(chore.id),
+      name: chore.name,
+      difficulty: chore.difficulty || 1,
+      doneByWeek
+    };
+  }
+
+  function normalizeTxn(txn, house = getHouse()) {
+    const fromMember = memberByUserId(txn.fromUser?.id, house);
+    const toMember = memberByUserId(txn.toUser?.id, house);
+    return {
+      id: String(txn.id),
+      from: fromMember?.id || String(txn.fromUser?.id || ''),
+      to: toMember?.id || String(txn.toUser?.id || ''),
+      fromUserId: txn.fromUser?.id,
+      toUserId: txn.toUser?.id,
+      amount: Number(txn.amount || 0),
+      desc: txn.description || '',
+      date: txn.date || today(),
+      paid: Boolean(txn.paid),
+      isNew: false
+    };
+  }
+
+  async function loadHouses() {
+    state.loading = true;
+    state.appErr = '';
+    re();
+    try {
+      const houses = await api('/api/houses');
+      state.houses = houses.map(normalizeHouse);
+      if (!state.activeHouse || !state.houses.some(h => h.id === state.activeHouse)) {
+        state.activeHouse = state.houses[0]?.id || null;
+      }
+      state.houses.forEach(h => { if (!state.numWeeks[h.id]) state.numWeeks[h.id] = 3; });
+      if (state.activeHouse) await loadHouseData(state.activeHouse, false);
+    } catch (err) {
+      state.appErr = err.message;
+      if (/401|403|token/i.test(err.message)) logout(false);
+    } finally {
+      state.loading = false;
+      re();
+    }
+  }
+
+  async function loadHouseData(houseId, shouldRender = true) {
+    if (!houseId) return;
+    if (shouldRender) { state.loading = true; state.appErr = ''; re(); }
+    try {
+      const [chores, txns] = await Promise.all([
+        api(`/api/houses/${houseId}/chores`),
+        api(`/api/houses/${houseId}/transactions`)
+      ]);
+      const house = getHouse();
+      state.chores[houseId] = chores.map(chore => normalizeChore(chore, house));
+      state.txns[houseId] = txns.map(txn => normalizeTxn(txn, house));
+    } catch (err) {
+      state.appErr = err.message;
+    } finally {
+      if (shouldRender) { state.loading = false; re(); }
+    }
+  }
+
+  async function loginOrSignup() {
+    const email = document.getElementById('inp-email')?.value.trim() || '';
+    const pass = document.getElementById('inp-pass')?.value || '';
+    const name = document.getElementById('inp-name')?.value.trim() || '';
+    const conf = document.getElementById('inp-conf')?.value || '';
+
+    if (!email || !pass) { state.loginErr = 'Please enter email and password.'; re(); return; }
+    if (state.authTab === 'signup' && !name) { state.loginErr = 'Please enter your name.'; re(); return; }
+    if (state.authTab === 'signup' && pass !== conf) { state.loginErr = 'Passwords do not match.'; re(); return; }
+
+    state.authLoading = true;
+    state.loginErr = '';
+    re();
+    try {
+      const payload = state.authTab === 'signup' ? { name, email, password: pass } : { email, password: pass };
+      const result = await api(`/api/auth/${state.authTab === 'signup' ? 'signup' : 'login'}`, {
+        method: 'POST',
+        body: JSON.stringify(payload)
+      });
+      if (state.authTab === 'signup' && !result.token) {
+        state.authLoading = false;
+        state.verificationEmail = email;
+        state.verificationCode = '';
+        state.authTab = 'verify';
+        state.loginErr = result.message || 'Verification code sent';
+        re();
+        return;
+      }
+      localStorage.setItem(TOKEN_KEY, result.token);
+      localStorage.setItem(USER_KEY, JSON.stringify(result.user));
+      Object.assign(state, {
+        token: result.token,
+        currentUser: result.user,
+        loginEmail: result.user.email,
+        page: 'app',
+        tab: 'house',
+        authLoading: false
+      });
+      await loadHouses();
+    } catch (err) {
+      state.authLoading = false;
+      state.loginErr = err.message;
+      re();
+    }
+  }
+
+  async function verifyEmailCode() {
+    const email = state.verificationEmail || document.getElementById('verify-email')?.value.trim() || '';
+    const code = document.getElementById('verify-code')?.value.trim() || state.verificationCode;
+    if (!email || !code) { state.loginErr = 'Enter your email and verification code.'; re(); return; }
+
+    state.authLoading = true;
+    state.loginErr = '';
+    re();
+    try {
+      const result = await api('/api/auth/verify-email', {
+        method: 'POST',
+        body: JSON.stringify({ email, code })
+      });
+      localStorage.setItem(TOKEN_KEY, result.token);
+      localStorage.setItem(USER_KEY, JSON.stringify(result.user));
+      Object.assign(state, {
+        token: result.token,
+        currentUser: result.user,
+        loginEmail: result.user.email,
+        page: 'app',
+        tab: 'house',
+        authLoading: false
+      });
+      await loadHouses();
+    } catch (err) {
+      state.authLoading = false;
+      state.loginErr = err.message;
+      re();
+    }
+  }
+
+  async function resendVerificationCode() {
+    const email = state.verificationEmail || document.getElementById('verify-email')?.value.trim() || '';
+    if (!email) { state.loginErr = 'Enter your email first.'; re(); return; }
+
+    state.authLoading = true;
+    state.loginErr = '';
+    re();
+    try {
+      const result = await api('/api/auth/resend-verification', {
+        method: 'POST',
+        body: JSON.stringify({ email })
+      });
+      state.authLoading = false;
+      state.verificationEmail = email;
+      state.loginErr = result.message || 'Verification code sent';
+      re();
+    } catch (err) {
+      state.authLoading = false;
+      state.loginErr = err.message;
+      re();
+    }
+  }
+
+  function logout(shouldRender = true) {
+    localStorage.removeItem(TOKEN_KEY);
+    localStorage.removeItem(USER_KEY);
+    Object.assign(state, {
+      page: 'login',
+      token: '',
+      currentUser: null,
+      showLogoutConfirm: false,
+      loginEmail: '',
+      loginErr: '',
+      tab: 'chores',
+      selectedMember: null,
+      modal: null,
+      houses: [],
+      chores: {},
+      txns: {},
+      activeHouse: null
+    });
+    if (shouldRender) re();
+  }
+
+  getHouse = function() {
+    return state.houses.find(h => h.id === state.activeHouse) || state.houses[0] || null;
+  };
+
+  getTxns = function() {
+    return state.txns[state.activeHouse] || [];
+  };
+
+  render = function() {
+    const root = document.getElementById('root');
+    if (state.page === 'login') { root.innerHTML = renderLogin(); return; }
+
+    root.innerHTML = `
+      <div class="shell">
+        ${renderTopbar()}
+        <div class="content" id="content">
+          ${state.loading ? `<div class="card"><p style="font-size:13px;color:var(--text-secondary)">Loading...</p></div>` : ''}
+          ${state.appErr ? `<div class="card"><p class="err">${escapeHtml(state.appErr)}</p></div>` : ''}
+          ${state.inviteMsg ? `<div class="card"><p style="font-size:13px;color:var(--green)">${escapeHtml(state.inviteMsg)}</p></div>` : ''}
+          ${!state.loading && state.houses.length === 0 ? renderEmptyHouses() : ''}
+          ${!state.loading && state.houses.length > 0 && state.tab === 'chores' ? renderChores() : ''}
+          ${!state.loading && state.houses.length > 0 && state.tab === 'expenses' ? renderExpenses() : ''}
+          ${!state.loading && state.houses.length > 0 && state.tab === 'agreement' ? renderAgreement() : ''}
+          ${!state.loading && state.tab === 'house' ? renderHouse() : ''}
+        </div>
+        ${renderNav()}
+      </div>
+      ${state.modal ? renderModal() : ''}
+      ${state.showLogoutConfirm ? renderLogoutConfirm() : ''}
+    `;
+  };
+
+  renderLogin = function() {
+    if (state.authTab === 'verify') {
+      return `<div class="login-wrap"><div class="login-card">
+        <div class="brand-block">
+          <div class="brand-icon">✉</div>
+          <div class="brand-nm">Verify Email</div>
+          <div class="brand-tag">Enter the 6-digit code sent to your inbox</div>
+        </div>
+        <div class="field"><label>Email</label><input id="verify-email" type="email" value="${escapeHtml(state.verificationEmail)}" oninput="state.verificationEmail=this.value"></div>
+        <div class="field"><label>Verification code</label><input id="verify-code" inputmode="numeric" maxlength="6" placeholder="123456" value="${escapeHtml(state.verificationCode)}" oninput="state.verificationCode=this.value"></div>
+        ${state.loginErr?`<div class="err">${escapeHtml(state.loginErr)}</div>`:''}
+        <button class="btn-green" style="margin-top:8px" id="verify-btn">${state.authLoading ? 'Verifying...' : 'Verify Email'}</button>
+        <button class="btn-outline" style="width:100%;margin-top:10px" id="resend-btn">${state.authLoading ? 'Sending...' : 'Resend Code'}</button>
+        <button class="auth-tab" style="width:100%;margin-top:10px" onclick="state.authTab='login';state.loginErr='';re()">Back to login</button>
+      </div></div>`;
+    }
+
+    return `<div class="login-wrap"><div class="login-card">
+      <div class="brand-block">
+        <div class="brand-icon">🏠</div>
+        <div class="brand-nm">Nest</div>
+        <div class="brand-tag">Shared living, simplified</div>
+      </div>
+      <div class="auth-tabs">
+        <button class="auth-tab${state.authTab==='login'?' active':''}" onclick="state.authTab='login';state.loginErr='';re()">Log In</button>
+        <button class="auth-tab${state.authTab==='signup'?' active':''}" onclick="state.authTab='signup';state.loginErr='';re()">Sign Up</button>
+      </div>
+      ${state.authTab==='signup'?`<div class="field"><label>Full name</label><input id="inp-name" type="text" placeholder="Alex Johnson"></div>`:''}
+      <div class="field"><label>Email</label><input id="inp-email" type="email" placeholder="you@example.com" value="${escapeHtml(state.loginEmail)}"></div>
+      <div class="field"><label>Password</label><input id="inp-pass" type="password" placeholder="••••••••"></div>
+      ${state.authTab==='signup'?`<div class="field"><label>Confirm password</label><input id="inp-conf" type="password" placeholder="••••••••"></div>`:''}
+      ${state.loginErr?`<div class="err">${escapeHtml(state.loginErr)}</div>`:''}
+      <button class="btn-green" style="margin-top:8px" id="login-btn">${state.authLoading ? 'Working...' : state.authTab==='login'?'Log In':'Create Account'}</button>
+    </div></div>`;
+  };
+
+  renderTopbar = function() {
+    const h = getHouse();
+    const label = state.currentUser?.name || state.currentUser?.email || 'me';
+    return `<div class="topbar">
+      <div class="brand">🏠 Nest</div>
+      <button class="house-pill" onclick="state.tab='house';re()">${escapeHtml(h?.name || 'No house')}</button>
+      <div class="topbar-right">
+        <div class="av">${initials(label)}</div>
+        <button class="logout-btn" id="logout-btn">Log out</button>
+      </div>
+    </div>`;
+  };
+
+  function renderEmptyHouses() {
+    return `<div class="card">
+      <div class="card-title">Create your first house</div>
+      <p style="font-size:13px;color:var(--text-secondary);margin-bottom:14px">Houses, chores, and expenses will be saved to your Spring Boot backend.</p>
+      <button class="btn-green" id="create-house-empty">Create House</button>
+    </div>`;
+  }
+
+  renderChores = function() {
+    const totalWeeks = getNumWeeks();
+    const visibleWeeks = getVisibleWeeks();
+    const canGoLeft = state.weekPage > 0;
+    const canGoRight = (state.weekPage + 1) * 3 < totalWeeks;
+    if (!visibleWeeks.includes(state.choreWeek)) state.choreWeek = visibleWeeks[0] || 1;
+    const assignments = getAssignmentsForWeek(state.choreWeek);
+    const me = currentMember();
+
+    const choreCards = assignments.map(({ chore, memberId }) => {
+      const house = getHouse();
+      const member = house.members.find(m => m.id === memberId);
+      const memberIdx = house.members.findIndex(m => m.id === memberId);
+      const donePeople = (chore.doneByWeek || {})[state.choreWeek] || [];
+      const isMine = me?.id === memberId;
+      const isDone = donePeople.includes(memberId);
+      return `<div class="chore-card">
+        <div class="chore-header">
+          ${isMine ? `<div class="chk${isDone?' done':''}" data-chore="${chore.id}">${isDone?'✓':''}</div>` : `<div class="chk${isDone?' done':''}" style="cursor:default;opacity:0.45">${isDone?'✓':''}</div>`}
+          <span class="chore-name${isDone?' done':''}">${escapeHtml(chore.name)}</span>
+        </div>
+        <div class="chore-assignee">
+          <div class="assignee-av" style="${avStyle(Math.max(memberIdx,0))}">${initials(member?.name || '?')}</div>
+          <span class="assignee-name">${escapeHtml(member?.id === me?.id ? 'You' : (member?.name || '?').split(' ')[0])}</span>
+          ${isDone ? `<span class="assignee-done">✓ Done</span>` : ''}
+        </div>
+      </div>`;
+    }).join('');
+
+    return `<div class="chore-controls">
+      <button class="set-weeks-btn" id="set-weeks-btn"><span>Set number of weeks</span><span style="font-size:12px;color:var(--text-secondary)">${totalWeeks} week${totalWeeks!==1?'s':''}</span></button>
+      <button class="add-chore-bar" id="add-chore-bar">Add a chore +</button>
+    </div>
+    <div class="week-nav">
+      <button class="week-nav-arrow" id="week-prev" ${canGoLeft?'':'disabled'}>◀</button>
+      <div class="week-tabs">${visibleWeeks.map(w => `<button class="tog-btn${state.choreWeek===w?' active':''}" data-week="${w}">Week ${w}</button>`).join('')}</div>
+      <button class="week-nav-arrow" id="week-next" ${canGoRight?'':'disabled'}>▶</button>
+    </div>
+    ${assignments.length===0 ? `<div class="card"><p style="font-size:13px;color:var(--text-secondary)">No chores yet. Add one to get started.</p></div>` : choreCards}`;
+  };
+
+  renderExpenses = function() {
+    const house = getHouse();
+    const me = currentMember(house);
+    if (state.selectedMember) {
+      const m = house.members.find(x => x.id === state.selectedMember);
+      if (!m) { state.selectedMember = null; return renderExpenses(); }
+      const mi = house.members.findIndex(x => x.id === state.selectedMember);
+      const txns = getTxns().filter(t => t.from === state.selectedMember || t.to === state.selectedMember);
+      const net = netBal(me.id, state.selectedMember);
+      const balLabel = net > 0 ? `<span style="color:#993C1D">You pay $${net.toFixed(2)}</span>` : net < 0 ? `<span style="color:#3B6D11">You get $${Math.abs(net).toFixed(2)}</span>` : `<span style="color:var(--text-secondary)">All settled up</span>`;
+      return `<button class="back-btn" onclick="state.selectedMember=null;re()">← Back</button>
+        <div class="card">
+          <div style="display:flex;align-items:center;gap:12px;margin-bottom:16px">
+            <div class="av-md" style="${avStyle(mi)}">${initials(m.name)}</div>
+            <div><div style="font-size:15px;font-weight:500">${escapeHtml(m.name)}</div><div style="font-size:12px">${balLabel}</div></div>
+          </div>
+          <div class="sec-label">Transaction history</div>
+          ${txns.length===0?`<p style="font-size:13px;color:var(--text-secondary)">No transactions yet.</p>`:''}
+          ${txns.map(t=>`<div class="txn-row">
+            <div><div style="display:flex;align-items:center;gap:6px"><span class="txn-desc">${escapeHtml(t.desc)}</span></div>
+            <div class="txn-meta">${escapeHtml(t.date)} · ${t.from===me.id?`You → ${escapeHtml(m.name)}`:`${escapeHtml(m.name)} → You`}</div></div>
+            <div style="display:flex;align-items:center;gap:8px"><span style="font-size:14px;font-weight:500">$${t.amount.toFixed(2)}</span>
+            ${t.paid?`<span class="paid-badge">Paid</span>`:`<button class="mark-paid-btn" data-txn="${t.id}">Mark paid</button>`}</div>
+          </div>`).join('')}
+        </div>`;
+    }
+
+    const others = house.members.filter(m => m.status === 'accepted' && m.id !== me?.id);
+    return `<div class="card">
+      <div class="exp-header"><div class="card-title" style="margin-bottom:0">Split Expenses</div><button class="add-txn-btn" id="add-txn-btn">+ Add Transaction</button></div>
+      <div style="height:1px;background:var(--border-tertiary);margin:14px 0"></div>
+      ${others.length===0?`<p style="font-size:13px;color:var(--text-secondary)">No other members yet. Add a registered user from the House tab first.</p>`:''}
+      ${others.map((m,i)=> {
+        const net = netBal(me.id, m.id);
+        const chip = net > 0 ? `<span class="chip-bal chip-owe">You pay $${net.toFixed(2)}</span>` : net < 0 ? `<span class="chip-bal chip-owed">You get $${Math.abs(net).toFixed(2)}</span>` : `<span class="chip-bal chip-zero">Settled</span>`;
+        return `<div class="mem-row" data-member="${m.id}"><div class="mem-info"><div class="av-md" style="${avStyle(i+1)}">${initials(m.name)}</div><div><div class="mem-name">${escapeHtml(m.name)}</div><div class="mem-sub">tap to see history</div></div></div>${chip}</div>`;
+      }).join('')}
+    </div>`;
+  };
+
+  renderHouse = function() {
+    return `<div class="sec-label" style="margin-bottom:10px">Your Houses</div>
+      <button class="create-house-btn" id="create-house-btn">+ Create a new house</button>
+      ${state.houses.map(h=>`<div class="house-card${h.id===state.activeHouse?' sel':''}">
+        <div style="cursor:pointer;flex:1" data-house-select="${h.id}">
+          <div class="house-nm">${escapeHtml(h.name)}${h.id===state.activeHouse?' ✓':''}</div>
+          <div class="house-sub">${h.members.length} member${h.members.length!==1?'s':''}</div>
+        </div>
+        <div style="position:relative"><button class="dots-btn" data-ddid="${h.id}">⋯</button>
+          ${state.openDropdown===h.id?`<div class="dropdown">
+            <div class="dd-item" data-action="add-member" data-hid="${h.id}">Add member</div>
+            <div class="dd-item" data-action="view-members" data-hid="${h.id}">View members</div>
+          </div>`:''}
+        </div>
+      </div>`).join('')}`;
+  };
+
+  renderModal = function() {
+    const m = state.modal;
+    if (m === 'add-chore') return `<div class="modal-bg"><div class="modal">
+      <div class="modal-title">Add a chore</div>
+      <div class="modal-field"><label>Chore name</label><input class="modal-input" id="chore-name-inp" placeholder="e.g. Vacuum living room" value="${escapeHtml(state.newChoreName)}"></div>
+      <div class="modal-field"><label>Difficulty (1 = easiest, 5 = hardest)</label><input class="modal-input" id="chore-diff-inp" type="number" min="1" max="5" placeholder="1-5" value="${escapeHtml(state.newChoreDifficulty)}"></div>
+      ${state.newChoreErr?`<div class="modal-err">${escapeHtml(state.newChoreErr)}</div>`:''}
+      <div class="modal-row"><button class="btn-outline" id="modal-cancel">Cancel</button><button class="btn-sm-green" id="add-chore-submit">Add Chore</button></div>
+    </div></div>`;
+
+    if (m === 'set-weeks') return `<div class="modal-bg"><div class="modal">
+      <div class="modal-title">Set number of weeks</div>
+      <div class="modal-field"><label>Number of weeks</label><input class="modal-input" id="weeks-inp" type="number" min="1" max="52" value="${escapeHtml(state.modalInput)}"></div>
+      <div class="modal-row"><button class="btn-outline" id="modal-cancel">Cancel</button><button class="btn-sm-green" id="modal-ok">Save</button></div>
+    </div></div>`;
+
+    if (m === 'add-txn') {
+      const house = getHouse();
+      const me = currentMember(house);
+      const others = house.members.filter(x => x.status === 'accepted' && x.id !== me?.id);
+      const f = state.txnForm;
+      return `<div class="modal-bg"><div class="modal">
+        <div class="modal-title">Add Transaction</div>
+        <div class="modal-field"><label>Member</label><select class="modal-select" id="txn-member"><option value="">Select a member...</option>${others.map(x=>`<option value="${x.id}" ${f.memberId===x.id?'selected':''}>${escapeHtml(x.name)}</option>`).join('')}</select></div>
+        <div class="modal-field"><label>Description</label><input class="modal-input" id="txn-desc" placeholder="e.g. Groceries" value="${escapeHtml(f.desc)}"></div>
+        <div class="modal-field"><label>Amount ($)</label><input class="modal-input" id="txn-amount" type="number" min="0.01" step="0.01" value="${escapeHtml(f.amount)}"></div>
+        <div class="modal-field"><label>Direction</label><div class="direction-toggle"><button class="dir-btn${f.direction==='you-get'?' active':''}" data-dir="you-get">You get</button><button class="dir-btn${f.direction==='you-pay'?' active':''}" data-dir="you-pay">You pay</button></div></div>
+        ${f.err?`<div class="modal-err">${escapeHtml(f.err)}</div>`:''}
+        <div class="modal-row"><button class="btn-outline" id="modal-cancel">Cancel</button><button class="btn-sm-green" id="txn-submit">Add</button></div>
+      </div></div>`;
+    }
+
+    if (m === 'create-house') return `<div class="modal-bg"><div class="modal">
+      <div class="modal-title">New house</div>
+      <input class="modal-input" id="mi1" placeholder="e.g. Maple Street House" value="${escapeHtml(state.modalInput)}">
+      <div class="modal-row"><button class="btn-outline" id="modal-cancel">Cancel</button><button class="btn-sm-green" id="modal-ok">Create</button></div>
+    </div></div>`;
+
+    if (m === 'add-member') {
+      const h = getHouse();
+      return `<div class="modal-bg"><div class="modal">
+        <div class="modal-title">Add member to ${escapeHtml(h.name)}</div>
+        <input class="modal-input" id="mi1" placeholder="Registered user email" type="email" value="${escapeHtml(state.modalInput)}">
+        <p style="font-size:12px;color:var(--text-secondary);margin:12px 0">They will get an email invite. If they do not have an account yet, they can sign up with this email first.</p>
+        ${state.appErr?`<div class="modal-err">${escapeHtml(state.appErr)}</div>`:''}
+        <div class="modal-row"><button class="btn-outline" id="modal-cancel">Cancel</button><button class="btn-sm-green" id="modal-ok">Add</button></div>
+      </div></div>`;
+    }
+
+    if (m === 'view-members') {
+      const h = getHouse();
+      return `<div class="modal-bg"><div class="modal">
+        <div class="modal-title">Members - ${escapeHtml(h.name)}</div>
+        ${h.members.map((mem,i)=>`<div class="member-list-row"><div style="display:flex;align-items:center;gap:10px"><div class="av-md" style="${avStyle(i)}">${initials(mem.name)}</div><div><div style="font-size:13px;font-weight:500">${escapeHtml(mem.name)}</div><div style="font-size:11px;color:var(--text-secondary)">${escapeHtml(mem.email)}</div></div></div><span class="status-badge st-acc">Accepted</span></div>`).join('')}
+        <div class="modal-row" style="margin-top:16px"><button class="btn-sm-green" id="modal-cancel">Done</button></div>
+      </div></div>`;
+    }
+    return '';
+  };
+
+  bindEvents = function() {
+    const lb = document.getElementById('login-btn');
+    if (lb) lb.onclick = loginOrSignup;
+    const verifyBtn = document.getElementById('verify-btn');
+    if (verifyBtn) verifyBtn.onclick = verifyEmailCode;
+    const resendBtn = document.getElementById('resend-btn');
+    if (resendBtn) resendBtn.onclick = resendVerificationCode;
+
+    const logoutBtn = document.getElementById('logout-btn');
+    if (logoutBtn) logoutBtn.onclick = () => { state.showLogoutConfirm = true; re(); };
+    const lc = document.getElementById('logout-cancel');
+    if (lc) lc.onclick = () => { state.showLogoutConfirm = false; re(); };
+    const lcf = document.getElementById('logout-confirm');
+    if (lcf) lcf.onclick = () => logout();
+
+    const emptyHouse = document.getElementById('create-house-empty');
+    if (emptyHouse) emptyHouse.onclick = () => { state.modal='create-house'; state.modalInput=''; re(); };
+
+    const swb = document.getElementById('set-weeks-btn');
+    if (swb) swb.onclick = () => { state.modalInput = String(getNumWeeks()); state.modal = 'set-weeks'; re(); };
+    const acb = document.getElementById('add-chore-bar');
+    if (acb) acb.onclick = () => { state.newChoreName=''; state.newChoreDifficulty=''; state.newChoreErr=''; state.modal='add-chore'; re(); };
+
+    const cni = document.getElementById('chore-name-inp');
+    if (cni) cni.oninput = () => { state.newChoreName = cni.value; };
+    const cdi = document.getElementById('chore-diff-inp');
+    if (cdi) cdi.oninput = () => { state.newChoreDifficulty = cdi.value; };
+    const acs = document.getElementById('add-chore-submit');
+    if (acs) acs.onclick = async () => {
+      const name = state.newChoreName.trim();
+      const diff = parseInt(state.newChoreDifficulty);
+      if (!name) { state.newChoreErr = 'Please enter a chore name.'; re(); return; }
+      if (!diff || diff < 1 || diff > 5) { state.newChoreErr = 'Difficulty must be between 1 and 5.'; re(); return; }
+      try {
+        const created = await api(`/api/houses/${state.activeHouse}/chores`, { method:'POST', body: JSON.stringify({ name, difficulty: diff }) });
+        state.chores[state.activeHouse] = [...(state.chores[state.activeHouse] || []), normalizeChore(created)];
+        state.modal = null;
+        re();
+      } catch (err) { state.newChoreErr = err.message; re(); }
+    };
+
+    const prevBtn = document.getElementById('week-prev');
+    if (prevBtn) prevBtn.onclick = () => { if (state.weekPage > 0) { state.weekPage--; state.choreWeek = getVisibleWeeks()[0]; re(); } };
+    const nextBtn = document.getElementById('week-next');
+    if (nextBtn) nextBtn.onclick = () => { if ((state.weekPage+1)*3 < getNumWeeks()) { state.weekPage++; state.choreWeek = getVisibleWeeks()[0]; re(); } };
+    document.querySelectorAll('.tog-btn[data-week]').forEach(el => { el.onclick = () => { state.choreWeek = parseInt(el.dataset.week); re(); }; });
+
+    document.querySelectorAll('.chk[data-chore]').forEach(el => {
+      el.onclick = async () => {
+        try {
+          await api(`/api/chores/${el.dataset.chore}/complete`, { method:'POST', body: JSON.stringify({ weekNumber: state.choreWeek }) });
+          await loadHouseData(state.activeHouse);
+        } catch (err) { state.appErr = err.message; re(); }
+      };
+    });
+
+    const atb = document.getElementById('add-txn-btn');
+    if (atb) atb.onclick = () => { state.txnForm={memberId:'',desc:'',amount:'',direction:'you-get',err:''}; state.modal='add-txn'; re(); };
+    const tm = document.getElementById('txn-member');
+    if (tm) tm.onchange = () => { state.txnForm.memberId = tm.value; };
+    const td = document.getElementById('txn-desc');
+    if (td) td.oninput = () => { state.txnForm.desc = td.value; };
+    const ta = document.getElementById('txn-amount');
+    if (ta) ta.oninput = () => { state.txnForm.amount = ta.value; };
+    document.querySelectorAll('.dir-btn').forEach(el => { el.onclick = () => { state.txnForm.direction = el.dataset.dir; re(); }; });
+    const ts = document.getElementById('txn-submit');
+    if (ts) ts.onclick = async () => {
+      const f = state.txnForm;
+      const house = getHouse();
+      const me = currentMember(house);
+      const member = house.members.find(x => x.id === f.memberId);
+      const amt = parseFloat(f.amount);
+      if (!member) { state.txnForm.err='Please select a member.'; re(); return; }
+      if (!f.desc.trim()) { state.txnForm.err='Please enter a description.'; re(); return; }
+      if (!amt || amt <= 0) { state.txnForm.err='Please enter a valid amount.'; re(); return; }
+      const body = {
+        fromUserId: f.direction === 'you-get' ? member.userId : me.userId,
+        toUserId: f.direction === 'you-get' ? me.userId : member.userId,
+        amount: amt,
+        description: f.desc.trim(),
+        date: today()
+      };
+      try {
+        const created = await api(`/api/houses/${state.activeHouse}/transactions`, { method:'POST', body: JSON.stringify(body) });
+        state.txns[state.activeHouse] = [normalizeTxn(created), ...(state.txns[state.activeHouse] || [])];
+        state.modal = null;
+        state.txnForm={memberId:'',desc:'',amount:'',direction:'you-get',err:''};
+        re();
+      } catch (err) { state.txnForm.err = err.message; re(); }
+    };
+    document.querySelectorAll('.mem-row[data-member]').forEach(el => { el.onclick = () => { state.selectedMember = el.dataset.member; re(); }; });
+    document.querySelectorAll('.mark-paid-btn[data-txn]').forEach(el => {
+      el.onclick = async e => {
+        e.stopPropagation();
+        try {
+          const updated = await api(`/api/transactions/${el.dataset.txn}/paid`, { method:'PATCH' });
+          state.txns[state.activeHouse] = state.txns[state.activeHouse].map(t => t.id === el.dataset.txn ? normalizeTxn(updated) : t);
+          re();
+        } catch (err) { state.appErr = err.message; re(); }
+      };
+    });
+
+    const chb = document.getElementById('create-house-btn');
+    if (chb) chb.onclick = () => { state.modal='create-house'; state.modalInput=''; re(); };
+    document.querySelectorAll('[data-house-select]').forEach(el => {
+      el.onclick = async () => {
+        state.activeHouse = el.dataset.houseSelect;
+        state.selectedMember = null;
+        state.openDropdown = null;
+        await loadHouseData(state.activeHouse);
+      };
+    });
+    document.querySelectorAll('.dots-btn[data-ddid]').forEach(el => {
+      el.onclick = e => { e.stopPropagation(); state.openDropdown = state.openDropdown === el.dataset.ddid ? null : el.dataset.ddid; re(); };
+    });
+    document.querySelectorAll('.dd-item[data-action]').forEach(el => {
+      el.onclick = e => {
+        e.stopPropagation();
+        state.activeHouse = el.dataset.hid;
+        state.openDropdown = null;
+        state.appErr = '';
+        state.modal = el.dataset.action === 'add-member' ? 'add-member' : 'view-members';
+        state.modalInput = '';
+        re();
+      };
+    });
+
+    const mc = document.getElementById('modal-cancel');
+    if (mc) mc.onclick = () => { state.modal=null; state.appErr=''; re(); };
+    const mi1 = document.getElementById('mi1');
+    if (mi1) mi1.oninput = () => { state.modalInput = mi1.value; };
+    const wi = document.getElementById('weeks-inp');
+    if (wi) wi.oninput = () => { state.modalInput = wi.value; };
+    const mok = document.getElementById('modal-ok');
+    if (mok) mok.onclick = async () => {
+      if (state.modal === 'set-weeks') {
+        const n = parseInt(state.modalInput);
+        if (n >= 1 && n <= 52) { state.numWeeks[state.activeHouse] = n; state.weekPage = 0; state.choreWeek = 1; }
+        state.modal = null; re(); return;
+      }
+      if (state.modal === 'create-house' && state.modalInput.trim()) {
+        try {
+          const created = await api('/api/houses', { method:'POST', body: JSON.stringify({ name: state.modalInput.trim() }) });
+          const house = normalizeHouse(created);
+          state.houses.push(house);
+          state.activeHouse = house.id;
+          state.chores[house.id] = [];
+          state.txns[house.id] = [];
+          state.numWeeks[house.id] = 3;
+          state.modal = null;
+          state.tab = 'chores';
+          re();
+        } catch (err) { state.appErr = err.message; re(); }
+        return;
+      }
+      if (state.modal === 'add-member' && state.modalInput.trim()) {
+        try {
+          const result = await api(`/api/houses/${state.activeHouse}/members`, { method:'POST', body: JSON.stringify({ email: state.modalInput.trim() }) });
+          state.inviteMsg = result.message || 'Invite sent';
+          state.modal = null;
+          await loadHouses();
+          await loadHouseData(state.activeHouse);
+        } catch (err) { state.appErr = err.message; re(); }
+      }
+    };
+
+    const dl = document.getElementById('dl-template');
+    if (dl) dl.onclick = () => { const a=document.createElement('a'); a.href='data:text/plain;charset=utf-8,'+encodeURIComponent(TEMPLATE); a.download='housing_agreement_template.txt'; a.click(); };
+    const uz = document.getElementById('upload-zone');
+    const pi = document.getElementById('pdf-input');
+    if (uz && pi) { uz.onclick = () => pi.click(); pi.onchange = () => { if (pi.files[0]) { state.pdfName = pi.files[0].name; re(); } }; }
+
+    const cont = document.getElementById('content');
+    if (cont) cont.onclick = () => { if (state.openDropdown) { state.openDropdown = null; re(); } };
+  };
+
+  async function init() {
+    re();
+    if (state.token) await loadHouses();
+  }
+
+  init();
 </script>
 </body>
 </html>
