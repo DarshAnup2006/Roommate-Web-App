@@ -84,7 +84,8 @@ public class SecurityConfig {
             "http://localhost:3000",
             "http://127.0.0.1:5500",
             "http://localhost:5500",
-            "https://DarshAnup2006.github.io"
+            "https://DarshAnup2006.github.io",
+            "https://flourishing-marshmallow-b5ab2c.netlify.app/nestapp"
         ));
         config.setAllowedMethods(List.of("GET", "POST", "PATCH", "PUT", "DELETE", "OPTIONS"));
         config.setAllowedHeaders(List.of("Authorization", "Content-Type"));
