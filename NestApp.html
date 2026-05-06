@@ -1075,7 +1075,14 @@ _______________________  Date: _______`;
       await loadHouses();
     } catch (err) {
       state.authLoading = false;
-      state.loginErr = err.message;
+      if (state.authTab === 'login' && /email verification required/i.test(err.message)) {
+        state.verificationEmail = email;
+        state.verificationCode = '';
+        state.authTab = 'verify';
+        state.loginErr = 'Enter the verification code sent to your email, or resend a new code.';
+      } else {
+        state.loginErr = err.message;
+      }
       re();
     }
   }
