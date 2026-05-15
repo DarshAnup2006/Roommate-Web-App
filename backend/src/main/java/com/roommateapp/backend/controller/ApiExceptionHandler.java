@@ -1,6 +1,7 @@
 package com.roommateapp.backend.controller;
 
 import java.util.Map;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.mail.MailException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -9,6 +10,7 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
 @RestControllerAdvice
+@Slf4j
 public class ApiExceptionHandler {
 
     @ExceptionHandler(IllegalArgumentException.class)
@@ -22,7 +24,8 @@ public class ApiExceptionHandler {
     }
 
     @ExceptionHandler(MailException.class)
-    public ResponseEntity<Map<String, String>> handleMailError() {
+    public ResponseEntity<Map<String, String>> handleMailError(MailException ex) {
+        log.error("Verification email could not be sent", ex);
         return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
                 .body(Map.of("error", "Verification email could not be sent. Check mail server settings and try again."));
     }
