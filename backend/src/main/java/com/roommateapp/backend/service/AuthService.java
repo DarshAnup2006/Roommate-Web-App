@@ -32,7 +32,7 @@ public class AuthService {
     private final EmailService emailService;
     private final Random random = new Random();
 
-    public AuthResponse signup(SignupRequest request) {
+    public MessageResponse signup(SignupRequest request) {
         if (userRepository.existsByEmail(request.getEmail())) {
             throw new IllegalArgumentException("Email is already registered");
         }
@@ -41,12 +41,12 @@ public class AuthService {
                 .name(request.getName())
                 .email(request.getEmail())
                 .password(passwordEncoder.encode(request.getPassword()))
-                .emailVerified(true)
+                .emailVerified(false)
                 .build();
 
         User savedUser = userRepository.save(user);
-        String token = jwtUtil.generateToken(savedUser.getEmail());
-        return new AuthResponse(token, UserResponse.from(savedUser));
+        createAndSendVerificationCode(savedUser);
+        return new MessageResponse("Verification code sent");
     }
 
     public AuthResponse login(AuthRequest request) {
