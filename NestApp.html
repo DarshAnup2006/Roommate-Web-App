@@ -128,6 +128,10 @@
     .upload-zone { border: 1.5px dashed var(--border-secondary); border-radius: var(--radius-lg); padding: 28px; text-align: center; cursor: pointer; margin-bottom: 14px; }
     .upload-zone:hover { border-color: var(--green); background: var(--bg-secondary); }
     .pdf-preview { height: clamp(260px, 48vh, 520px); height: clamp(260px, 48dvh, 520px); overflow-y: auto; border: 0.5px solid var(--border-tertiary); border-radius: var(--radius-md); padding: 16px; background: var(--bg-secondary); font-size: 12.5px; line-height: 1.8; white-space: pre-wrap; overflow-wrap: anywhere; font-family: monospace; }
+    .agreement-view { display: flex; flex-direction: column; min-height: 100%; height: 100%; gap: 12px; }
+    .agreement-actions { flex: 0 0 auto; margin-bottom: 0; }
+    .agreement-preview-card { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; margin-bottom: 0; }
+    .agreement-preview-card .pdf-preview { flex: 1 1 auto; min-height: 0; height: auto; }
     /* HOUSE TAB */
     .house-card { display: flex; align-items: center; justify-content: space-between; padding: 13px 14px; background: var(--bg-primary); border: 0.5px solid var(--border-tertiary); border-radius: var(--radius-lg); margin-bottom: 8px; position: relative; }
     .house-card.sel { border-color: var(--green); background: #EAF3DE; }
@@ -555,7 +559,8 @@ _______________________  Date: _______`;
 
   function renderAgreement() {
     return `
-      <div class="card">
+      <div class="agreement-view">
+      <div class="card agreement-actions">
         <div class="card-title">Housing Agreement</div>
         <button class="btn-green" style="margin-bottom:12px" id="dl-template">⬇ Download template</button>
         <div class="upload-zone" id="upload-zone">
@@ -564,9 +569,10 @@ _______________________  Date: _______`;
         </div>
         <input type="file" id="pdf-input" accept=".pdf" style="display:none">
       </div>
-      <div class="card">
+      <div class="card agreement-preview-card">
         <div class="sec-label">${state.pdfName?`Preview — ${state.pdfName}`:'Template preview'}</div>
         <div class="pdf-preview">${TEMPLATE}</div>
+      </div>
       </div>`;
   }
 
@@ -1317,7 +1323,7 @@ _______________________  Date: _______`;
       const isDone = donePeople.includes(memberId);
       return `<div class="chore-card">
         <div class="chore-header">
-          ${isMine ? `<div class="chk${isDone?' done':''}" data-chore="${chore.id}">${isDone?'✓':''}</div>` : `<div class="chk${isDone?' done':''}" style="cursor:default;opacity:0.45">${isDone?'✓':''}</div>`}
+          ${isMine ? `<div class="chk${isDone?' done':''}" data-chore="${chore.id}" data-completed="${isDone}">${isDone?'✓':''}</div>` : `<div class="chk${isDone?' done':''}" style="cursor:default;opacity:0.45">${isDone?'✓':''}</div>`}
           <span class="chore-name${isDone?' done':''}">${escapeHtml(chore.name)}</span>
         </div>
         <div class="chore-assignee">
@@ -1507,7 +1513,8 @@ _______________________  Date: _______`;
     document.querySelectorAll('.chk[data-chore]').forEach(el => {
       el.onclick = async () => {
         try {
-          await api(`/api/chores/${el.dataset.chore}/complete`, { method:'POST', body: JSON.stringify({ weekNumber: state.choreWeek }) });
+          const completed = el.dataset.completed !== 'true';
+          await api(`/api/chores/${el.dataset.chore}/complete`, { method:'POST', body: JSON.stringify({ weekNumber: state.choreWeek, completed }) });
           await loadHouseData(state.activeHouse);
         } catch (err) { state.appErr = err.message; re(); }
       };

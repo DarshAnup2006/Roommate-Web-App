@@ -7,4 +7,5 @@ import lombok.Setter;
 @Setter
 public class CompleteChoreRequest {
     private Integer weekNumber;
+    private Boolean completed;
 }

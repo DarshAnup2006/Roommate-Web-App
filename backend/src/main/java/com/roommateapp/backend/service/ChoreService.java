@@ -64,7 +64,7 @@ public class ChoreService {
                         .weekNumber(weekNumber)
                         .build());
 
-        completion.setCompleted(true);
+        completion.setCompleted(request.getCompleted() != null ? request.getCompleted() : true);
         return choreCompletionRepository.save(completion);
     }
 }
