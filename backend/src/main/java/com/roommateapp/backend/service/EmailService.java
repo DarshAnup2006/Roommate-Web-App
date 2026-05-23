@@ -13,12 +13,12 @@ import org.springframework.web.client.RestClientException;
 @Service
 public class EmailService {
 
-    private final RestClient restClient = RestClient.create("https://api.resend.com");
+    private final RestClient restClient = RestClient.create("https://api.brevo.com/v3");
 
-    @Value("${resend.api-key:}")
-    private String resendApiKey;
+    @Value("${brevo.api-key:}")
+    private String brevoApiKey;
 
-    @Value("${app.email.from:Nest <onboarding@resend.dev>}")
+    @Value("${app.email.from:}")
     private String fromEmail;
 
     public void sendVerificationEmail(String to, String code) {
@@ -49,24 +49,44 @@ public class EmailService {
     }
 
     private void send(SimpleMailMessage message) {
-        if (!StringUtils.hasText(resendApiKey)) {
-            throw new MailSendException("RESEND_API_KEY is not configured");
+        if (!StringUtils.hasText(brevoApiKey)) {
+            throw new MailSendException("BREVO_API_KEY is not configured");
+        }
+        Sender sender = parseSender();
+        if (!StringUtils.hasText(sender.email())) {
+            throw new MailSendException("EMAIL_FROM is not configured");
         }
 
         try {
             restClient.post()
-                    .uri("/emails")
-                    .header("Authorization", "Bearer " + resendApiKey)
+                    .uri("/smtp/email")
+                    .header("api-key", brevoApiKey)
                     .body(Map.of(
-                            "from", fromEmail,
-                            "to", Arrays.asList(message.getTo()),
+                            "sender", Map.of("name", sender.name(), "email", sender.email()),
+                            "to", Arrays.stream(message.getTo())
+                                    .map(email -> Map.of("email", email))
+                                    .toList(),
                             "subject", message.getSubject(),
-                            "text", message.getText()
+                            "textContent", message.getText()
                     ))
                     .retrieve()
                     .toBodilessEntity();
         } catch (RestClientException ex) {
-            throw new MailSendException("Resend email API request failed", ex);
+            throw new MailSendException("Brevo email API request failed", ex);
         }
     }
+
+    private Sender parseSender() {
+        String value = fromEmail.trim();
+        int open = value.lastIndexOf('<');
+        int close = value.lastIndexOf('>');
+        if (open >= 0 && close > open) {
+            String name = value.substring(0, open).trim();
+            String email = value.substring(open + 1, close).trim();
+            return new Sender(StringUtils.hasText(name) ? name : "Nest", email);
+        }
+        return new Sender("Nest", value);
+    }
+
+    private record Sender(String name, String email) {}
 }
