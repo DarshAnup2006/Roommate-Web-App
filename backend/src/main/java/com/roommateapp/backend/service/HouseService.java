@@ -11,12 +11,10 @@ import com.roommateapp.backend.model.User;
 import com.roommateapp.backend.repository.HouseInviteRepository;
 import com.roommateapp.backend.repository.HouseMemberRepository;
 import com.roommateapp.backend.repository.HouseRepository;
-import com.roommateapp.backend.repository.UserRepository;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
 @Service
@@ -27,12 +25,7 @@ public class HouseService {
     private final HouseMemberRepository houseMemberRepository;
     private final HouseMemberService houseMemberService;
     private final CurrentUserService currentUserService;
-    private final UserRepository userRepository;
     private final HouseInviteRepository houseInviteRepository;
-    private final EmailService emailService;
-
-    @Value("${app.frontend.base-url:http://localhost:3000}")
-    private String frontendBaseUrl;
 
     public List<HouseResponse> getCurrentUserHouses() {
         User user = currentUserService.getCurrentUser();
@@ -68,12 +61,7 @@ public class HouseService {
                 .accepted(false)
                 .build());
 
-        userRepository.findByEmail(email)
-                .ifPresent(user -> houseMemberService.addMember(house, user, "PENDING"));
-
-        String inviteLink = frontendBaseUrl + "/invite/?token=" + token;
-        emailService.sendHouseInviteEmail(email, house.getName(), inviteLink);
-        return new MessageResponse("Invite sent");
+        return new MessageResponse("Invite created");
     }
 
     public House getHouse(Long houseId) {

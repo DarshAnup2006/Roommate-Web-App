@@ -32,39 +32,38 @@ public class AuthService {
     private final EmailService emailService;
     private final Random random = new Random();
 
-    public MessageResponse signup(SignupRequest request) {
-        if (userRepository.existsByEmail(request.getEmail())) {
+    public AuthResponse signup(SignupRequest request) {
+        String email = request.getEmail().trim().toLowerCase();
+        if (userRepository.existsByEmail(email)) {
             throw new IllegalArgumentException("Email is already registered");
         }
 
         User user = User.builder()
                 .name(request.getName())
-                .email(request.getEmail())
+                .email(email)
                 .password(passwordEncoder.encode(request.getPassword()))
-                .emailVerified(false)
+                .emailVerified(true)
                 .build();
 
         User savedUser = userRepository.save(user);
-        createAndSendVerificationCode(savedUser);
-        return new MessageResponse("Verification code sent");
+        String token = jwtUtil.generateToken(savedUser.getEmail());
+        return new AuthResponse(token, UserResponse.from(savedUser));
     }
 
     public AuthResponse login(AuthRequest request) {
+        String email = request.getEmail().trim().toLowerCase();
         authenticationManager.authenticate(
-                new UsernamePasswordAuthenticationToken(request.getEmail(), request.getPassword())
+                new UsernamePasswordAuthenticationToken(email, request.getPassword())
         );
 
-        User user = userRepository.findByEmail(request.getEmail())
+        User user = userRepository.findByEmail(email)
                 .orElseThrow(() -> new IllegalArgumentException("Invalid email or password"));
-        if (!user.isEmailVerified()) {
-            throw new IllegalArgumentException("Email verification required");
-        }
         String token = jwtUtil.generateToken(user.getEmail());
         return new AuthResponse(token, UserResponse.from(user));
     }
 
     public AuthResponse verifyEmail(VerifyEmailRequest request) {
-        User user = userRepository.findByEmail(request.getEmail())
+        User user = userRepository.findByEmail(request.getEmail().trim().toLowerCase())
                 .orElseThrow(() -> new IllegalArgumentException("User not found"));
 
         EmailVerificationCode verificationCode = verificationCodeRepository
@@ -89,7 +88,7 @@ public class AuthService {
     }
 
     public MessageResponse resendVerification(ResendVerificationRequest request) {
-        User user = userRepository.findByEmail(request.getEmail())
+        User user = userRepository.findByEmail(request.getEmail().trim().toLowerCase())
                 .orElseThrow(() -> new IllegalArgumentException("User not found"));
 
         if (user.isEmailVerified()) {

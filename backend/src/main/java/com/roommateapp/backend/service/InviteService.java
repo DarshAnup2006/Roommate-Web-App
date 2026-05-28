@@ -1,12 +1,12 @@
 package com.roommateapp.backend.service;
 
-import com.roommateapp.backend.dto.AcceptInviteRequest;
+import com.roommateapp.backend.dto.InviteResponse;
 import com.roommateapp.backend.dto.MessageResponse;
 import com.roommateapp.backend.model.HouseInvite;
 import com.roommateapp.backend.model.User;
 import com.roommateapp.backend.repository.HouseInviteRepository;
-import com.roommateapp.backend.repository.UserRepository;
 import java.time.LocalDateTime;
+import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
@@ -15,33 +15,44 @@ import org.springframework.stereotype.Service;
 public class InviteService {
 
     private final HouseInviteRepository houseInviteRepository;
-    private final UserRepository userRepository;
     private final HouseMemberService houseMemberService;
+    private final CurrentUserService currentUserService;
 
-    public MessageResponse acceptInvite(AcceptInviteRequest request) {
-        HouseInvite invite = houseInviteRepository.findByToken(request.getToken())
-                .orElseThrow(() -> new IllegalArgumentException("Invite not found"));
+    public List<InviteResponse> getCurrentUserInvites() {
+        User user = currentUserService.getCurrentUser();
+        return houseInviteRepository.findByEmailAndAcceptedFalse(user.getEmail().trim().toLowerCase())
+                .stream()
+                .filter(invite -> invite.getExpiresAt() == null || invite.getExpiresAt().isAfter(LocalDateTime.now()))
+                .map(InviteResponse::from)
+                .toList();
+    }
+
+    public MessageResponse acceptInvite(Long inviteId) {
+        User user = currentUserService.getCurrentUser();
+        HouseInvite invite = getCurrentUserInvite(inviteId, user);
 
         if (invite.isAccepted()) {
             return new MessageResponse("Invite already accepted");
         }
-        if (invite.getExpiresAt().isBefore(LocalDateTime.now())) {
+        if (invite.getExpiresAt() != null && invite.getExpiresAt().isBefore(LocalDateTime.now())) {
             throw new IllegalArgumentException("Invite has expired");
-        }
-
-        User user = userRepository.findByEmail(invite.getEmail())
-                .orElse(null);
-
-        if (user == null) {
-            return new MessageResponse("Please sign up with " + invite.getEmail() + " before accepting this invite");
-        }
-        if (!user.isEmailVerified()) {
-            return new MessageResponse("Please verify your email before accepting this invite");
         }
 
         houseMemberService.addMember(invite.getHouse(), user, "ACTIVE");
         invite.setAccepted(true);
         houseInviteRepository.save(invite);
         return new MessageResponse("Invite accepted");
+    }
+
+    public MessageResponse declineInvite(Long inviteId) {
+        User user = currentUserService.getCurrentUser();
+        HouseInvite invite = getCurrentUserInvite(inviteId, user);
+        houseInviteRepository.delete(invite);
+        return new MessageResponse("Invite declined");
+    }
+
+    private HouseInvite getCurrentUserInvite(Long inviteId, User user) {
+        return houseInviteRepository.findByIdAndEmail(inviteId, user.getEmail().trim().toLowerCase())
+                .orElseThrow(() -> new IllegalArgumentException("Invite not found"));
     }
 }
