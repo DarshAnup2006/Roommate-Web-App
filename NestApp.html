@@ -128,10 +128,11 @@
     .upload-zone { border: 1.5px dashed var(--border-secondary); border-radius: var(--radius-lg); padding: 28px; text-align: center; cursor: pointer; margin-bottom: 14px; }
     .upload-zone:hover { border-color: var(--green); background: var(--bg-secondary); }
     .pdf-preview { height: clamp(260px, 48vh, 520px); height: clamp(260px, 48dvh, 520px); overflow-y: auto; border: 0.5px solid var(--border-tertiary); border-radius: var(--radius-md); padding: 16px; background: var(--bg-secondary); font-size: 12.5px; line-height: 1.8; white-space: pre-wrap; overflow-wrap: anywhere; font-family: monospace; }
-    .agreement-view { display: flex; flex-direction: column; min-height: 100%; height: 100%; gap: 12px; }
-    .agreement-actions { flex: 0 0 auto; margin-bottom: 0; }
-    .agreement-preview-card { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; margin-bottom: 0; }
-    .agreement-preview-card .pdf-preview { flex: 1 1 auto; min-height: 0; height: auto; }
+    .agreement-view { display: flex; flex-direction: column; gap: 12px; }
+    .agreement-actions { margin-bottom: 0; }
+    .agreement-preview-card { position: relative; margin-bottom: 0; }
+    .agreement-preview-card .pdf-preview { height: 180px; overflow: hidden; }
+    .agreement-preview-card::after { content: ""; position: absolute; left: 16px; right: 16px; bottom: 16px; height: 46px; pointer-events: none; background: linear-gradient(to bottom, rgba(247,246,243,0), var(--bg-secondary)); border-radius: 0 0 var(--radius-md) var(--radius-md); }
     /* HOUSE TAB */
     .house-card { display: flex; align-items: center; justify-content: space-between; padding: 13px 14px; background: var(--bg-primary); border: 0.5px solid var(--border-tertiary); border-radius: var(--radius-lg); margin-bottom: 8px; position: relative; }
     .house-card.sel { border-color: var(--green); background: #EAF3DE; }
@@ -423,10 +424,17 @@ _______________________  Date: _______`;
     </div>`;
   }
 
+  function setTab(tab) {
+    state.tab = tab;
+    state.selectedMember = null;
+    if (tab !== 'house') state.inviteMsg = '';
+    re();
+  }
+
   function renderNav() {
     const tabs = [['chores','🧹','Chores'],['expenses','💸','Expenses'],['agreement','📋','Agreement'],['house','🏠','House']];
     return `<div class="bottom-nav">
-      ${tabs.map(([t,ic,lb]) => `<button class="nav-btn${state.tab===t?' active':''}" onclick="state.tab='${t}';state.selectedMember=null;re()"><span class="nav-icon">${ic}</span><span>${lb}</span></button>`).join('')}
+      ${tabs.map(([t,ic,lb]) => `<button class="nav-btn${state.tab===t?' active':''}" onclick="setTab('${t}')"><span class="nav-icon">${ic}</span><span>${lb}</span></button>`).join('')}
     </div>`;
   }
 
@@ -1127,6 +1135,7 @@ _______________________  Date: _______`;
         token: result.token,
         currentUser: result.user,
         loginEmail: result.user.email,
+        inviteMsg: '',
         page: 'app',
         tab: 'house',
         authLoading: false
@@ -1210,6 +1219,7 @@ _______________________  Date: _______`;
       showLogoutConfirm: false,
       loginEmail: '',
       loginErr: '',
+      inviteMsg: '',
       tab: 'chores',
       selectedMember: null,
       modal: null,
@@ -1240,7 +1250,6 @@ _______________________  Date: _______`;
         <div class="content" id="content">
           ${state.loading ? `<div class="card"><p style="font-size:13px;color:var(--text-secondary)">Loading...</p></div>` : ''}
           ${state.appErr ? `<div class="card"><p class="err">${escapeHtml(state.appErr)}</p></div>` : ''}
-          ${state.inviteMsg ? `<div class="card"><p style="font-size:13px;color:var(--green)">${escapeHtml(state.inviteMsg)}</p></div>` : ''}
           ${!state.loading && state.houses.length === 0 && !(state.invites || []).length ? renderEmptyHouses() : ''}
           ${!state.loading && state.houses.length > 0 && state.tab === 'chores' ? renderChores() : ''}
           ${!state.loading && state.houses.length > 0 && state.tab === 'expenses' ? renderExpenses() : ''}
@@ -1404,7 +1413,8 @@ _______________________  Date: _______`;
         </div>
       </div>`).join('');
 
-    return `${state.invites?.length ? `<div class="sec-label" style="margin-bottom:10px">Invites</div>${inviteCards}` : ''}
+    return `${state.inviteMsg ? `<div class="card"><p style="font-size:13px;color:var(--green)">${escapeHtml(state.inviteMsg)}</p></div>` : ''}
+      ${state.invites?.length ? `<div class="sec-label" style="margin-bottom:10px">Invites</div>${inviteCards}` : ''}
       <div class="sec-label" style="margin-bottom:10px;margin-top:${state.invites?.length ? '16px' : '0'}">Your Houses</div>
       <button class="create-house-btn" id="create-house-btn">+ Create a new house</button>
       ${state.houses.map(h=>`<div class="house-card${h.id===state.activeHouse?' sel':''}">
