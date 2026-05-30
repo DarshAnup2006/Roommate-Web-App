@@ -438,7 +438,6 @@ export default function NestApp() {
         </div>
         <div className="content">
           {appErr && <div className="card"><p className="err">{appErr}</p></div>}
-          {!loading && !houses.length && !invites.length && <EmptyHouses onCreate={() => setModal("create-house")} />}
           {tab === "chores" && house && renderChores()}
           {tab === "expenses" && house && renderExpenses()}
           {tab === "agreement" && house && renderAgreement()}
@@ -646,6 +645,3 @@ export default function NestApp() {
   }
 }
 
-function EmptyHouses({ onCreate }: { onCreate: () => void }) {
-  return <div className="card"><div className="card-title">Create your first house</div><p style={{ fontSize: 13, color: "var(--text-secondary)", marginBottom: 14 }}>Houses, chores, and expenses will be saved to your Postgres database.</p><button className="btn-green" onClick={onCreate}>Create House</button></div>;
-}
