@@ -368,7 +368,7 @@ export default function NestApp() {
     return (
       <>
         <div className="chore-controls">
-          <button className="set-weeks-btn" onClick={() => { setModalInput(String(totalWeeks)); setModal("set-weeks"); }}><span>No. of weeks: {totalWeeks}</span><span className="button-cue">›</span></button>
+          <button className="set-weeks-btn" onClick={() => { setModalInput(String(totalWeeks)); setModal("set-weeks"); }}><span>Set number of weeks</span></button>
           <button className="add-chore-bar" onClick={() => setModal("add-chore")}>Add a chore +</button>
         </div>
         <div className="week-nav">
@@ -420,7 +420,7 @@ export default function NestApp() {
     const others = house.members.filter((member) => member.status === "ACTIVE" && member.id !== me.id);
     return (
       <div className="card">
-        <div className="exp-header"><div className="card-title" style={{ marginBottom: 0 }}>Expenses</div><button className="add-txn-btn" onClick={() => setModal("add-txn")}>Add Transaction +</button></div>
+        <div className="exp-header"><button className="add-txn-btn" onClick={() => setModal("add-txn")}>Add Transaction +</button></div>
         {others.length === 0 && <p style={{ fontSize: 13, color: "var(--text-secondary)" }}>No other members yet. Add a registered user from the House tab first.</p>}
         {others.map((member, index) => {
           const net = netBal(me.id, member.id);
