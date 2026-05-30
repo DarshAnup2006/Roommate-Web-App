@@ -239,6 +239,7 @@ export default function NestApp() {
   async function logout() {
     await api("/api/auth/logout", { method: "POST" }).catch(() => null);
     setCurrentUser(null);
+    setAuthTab("login");
     setPage("login");
     setHouses([]);
     setInvites([]);
@@ -249,6 +250,7 @@ export default function NestApp() {
   async function deleteAccount() {
     await api("/api/auth/account", { method: "DELETE" });
     setCurrentUser(null);
+    setAuthTab("login");
     setPage("login");
     setHouses([]);
     setInvites([]);
