@@ -774,6 +774,23 @@ button {
   font-weight: 500;
 }
 
+.house-card-actions {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 10px;
+}
+
+.house-delete-text-btn,
+.remove-member-text-btn {
+  padding: 6px 0;
+  border: 0;
+  background: transparent;
+  color: #a32d2d;
+  font-size: 11px;
+  font-weight: 600;
+}
+
 .invite-card {
   align-items: stretch;
   flex-direction: column;
@@ -948,18 +965,6 @@ button {
   font-size: 11px;
 }
 
-.remove-member-btn {
-  width: 28px;
-  height: 28px;
-  border: 1px solid #a32d2d;
-  border-radius: 50%;
-  background: transparent;
-  color: #a32d2d;
-  font-size: 18px;
-  line-height: 1;
-  font-weight: 600;
-}
-
 .direction-toggle {
   display: flex;
   overflow: hidden;
@@ -1103,6 +1108,12 @@ button {
 
   .member-controls {
     justify-content: flex-end;
+  }
+
+  .house-list-card,
+  .house-card-actions {
+    align-items: stretch;
+    flex-direction: column;
   }
 
   .modal-row {
