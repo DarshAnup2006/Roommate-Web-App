@@ -61,6 +61,10 @@ function memberAvatarStyle(member?: Pick<Member, "userId" | "id"> | null) {
   return avatarStyle(colorIndexFromId(member?.userId || member?.id));
 }
 
+function userAvatarStyle(user?: User | null) {
+  return avatarStyle(colorIndexFromId(user?.id || user?.email));
+}
+
 async function api<T>(path: string, options: RequestInit = {}): Promise<T> {
   const res = await fetch(path, {
     ...options,
@@ -445,7 +449,7 @@ export default function NestApp() {
           <div className="brand">🏠 Nest</div>
           <button className="house-pill" onClick={() => setTab("house")}>{house?.name || "No house"}</button>
           <div className="topbar-right">
-            <button className="avatar-menu-btn" onClick={() => setShowUserMenu((value) => !value)}><span className="av">{initials(currentUser?.name || currentUser?.email || "me")}</span></button>
+            <button className="avatar-menu-btn" onClick={() => setShowUserMenu((value) => !value)}><span className="av" style={userAvatarStyle(currentUser)}>{initials(currentUser?.name || currentUser?.email || "me")}</span></button>
             {showUserMenu && <div className="user-menu"><button onClick={() => { setShowUserMenu(false); setShowLogoutConfirm(true); }}>Logout</button><button className="danger" onClick={() => { setShowUserMenu(false); setModal("delete-account"); }}>Delete Account</button></div>}
           </div>
         </div>
