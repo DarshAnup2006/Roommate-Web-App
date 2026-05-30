@@ -1008,7 +1008,8 @@ button {
   position: relative;
   display: flex;
   align-items: center;
-  gap: 16px;
+  justify-content: space-between;
+  gap: 18px;
   padding: 14px 16px;
   border-bottom: 0.5px solid var(--border-tertiary);
   color: var(--text-primary);
@@ -1024,6 +1025,7 @@ button {
   width: 20px;
   height: 20px;
   flex-shrink: 0;
+  order: 2;
   accent-color: var(--green);
 }
 
@@ -1031,6 +1033,7 @@ button {
   display: block;
   min-width: 0;
   padding-top: 1px;
+  text-align: left;
 }
 
 .split-preview {
