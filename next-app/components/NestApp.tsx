@@ -611,6 +611,8 @@ export default function NestApp() {
     const admin = me.role === "ADMIN";
     const creator = currentUser?.id === house.creatorId;
     const sortedMembers = [...house.members].sort((first, second) => {
+      if (first.userId === currentUser?.id) return -1;
+      if (second.userId === currentUser?.id) return 1;
       const rank = (member: Member) => (member.isCreator ? 0 : member.role === "ADMIN" ? 1 : 2);
       const rankDiff = rank(first) - rank(second);
       if (rankDiff !== 0) return rankDiff;
