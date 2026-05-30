@@ -34,8 +34,8 @@ function today() {
   return new Date().toISOString().slice(0, 10);
 }
 
-function initials(name: string) {
-  return name
+function initials(name?: string | null) {
+  return (name || "?")
     .split(" ")
     .map((word) => word[0])
     .join("")
@@ -325,6 +325,23 @@ export default function NestApp() {
     await loadHouseData(house.id);
   }
 
+  function toggleGroupMember(memberId: string) {
+    setGroupTxnForm((prev) => ({
+      ...prev,
+      err: "",
+      memberIds: prev.memberIds.includes(memberId)
+        ? prev.memberIds.filter((id) => id !== memberId)
+        : [...prev.memberIds, memberId],
+    }));
+  }
+
+  function groupSharePreview() {
+    const amount = Number(groupTxnForm.amount);
+    if (!groupTxnForm.memberIds.length || amount <= 0) return "Select members to preview each person's share.";
+    const share = Math.round((amount / groupTxnForm.memberIds.length) * 100) / 100;
+    return `Each selected member's share: $${share.toFixed(2)}`;
+  }
+
   if (loading && !currentUser) return <div className="app-root"><div className="login-wrap"><div className="card">Loading...</div></div></div>;
 
   if (page === "login") {
@@ -520,7 +537,7 @@ export default function NestApp() {
           {modal === "set-weeks" && <><div className="modal-title">Set number of weeks</div><input className="modal-input" type="number" min={1} max={52} value={modalInput} onChange={(event) => setModalInput(event.target.value)} /></>}
           {modal === "add-chore" && <><div className="modal-title">Add a chore</div><div className="modal-field"><label>Chore name</label><input className="modal-input" value={newChoreName} onChange={(event) => setNewChoreName(event.target.value)} /></div><div className="modal-field"><label>Difficulty</label><input className="modal-input" type="number" min={1} max={5} value={newChoreDifficulty} onChange={(event) => setNewChoreDifficulty(event.target.value)} /></div></>}
           {modal === "delete-chore" && <><div className="modal-title">Delete chore?</div><p style={{ fontSize: 13, color: "var(--text-secondary)", marginBottom: 12 }}>{choreToDelete ? `"${choreToDelete.name}" will be permanently removed.` : "This chore will be permanently removed."}</p></>}
-          {modal === "add-txn" && house && <><div className="modal-title">Add Transaction</div><div className="expense-mode-tabs"><button type="button" className={`expense-mode-btn ${expenseMode === "single" ? "active" : ""}`} onClick={() => setExpenseMode("single")}>Single Expense</button><button type="button" className={`expense-mode-btn ${expenseMode === "group" ? "active" : ""}`} onClick={() => setExpenseMode("group")}>Group Expense</button></div>{expenseMode === "single" ? <><div className="modal-field"><label>Member</label><select className="modal-select" value={txnForm.memberId} onChange={(event) => setTxnForm((prev) => ({ ...prev, memberId: event.target.value }))}><option value="">Select a member...</option>{house.members.filter((item) => item.id !== me?.id).map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></div><div className="modal-field"><label>Description</label><input className="modal-input" value={txnForm.desc} onChange={(event) => setTxnForm((prev) => ({ ...prev, desc: event.target.value }))} /></div><div className="modal-field"><label>Amount</label><input className="modal-input" type="number" value={txnForm.amount} onChange={(event) => setTxnForm((prev) => ({ ...prev, amount: event.target.value }))} /></div><div className="direction-toggle"><button type="button" className={`dir-btn ${txnForm.direction === "you-get" ? "active" : ""}`} onClick={() => setTxnForm((prev) => ({ ...prev, direction: "you-get" }))}>You get</button><button type="button" className={`dir-btn ${txnForm.direction === "you-pay" ? "active" : ""}`} onClick={() => setTxnForm((prev) => ({ ...prev, direction: "you-pay" }))}>You pay</button></div>{txnForm.err && <div className="modal-err">{txnForm.err}</div>}</> : <><div className="modal-field"><label>Description</label><input className="modal-input" value={groupTxnForm.desc} onChange={(event) => setGroupTxnForm((prev) => ({ ...prev, desc: event.target.value }))} /></div><div className="modal-field"><label>Total amount</label><input className="modal-input" type="number" value={groupTxnForm.amount} onChange={(event) => setGroupTxnForm((prev) => ({ ...prev, amount: event.target.value }))} /></div><div className="modal-field"><label>Applies to</label><select className="modal-select member-multi-select" multiple value={groupTxnForm.memberIds} onChange={(event) => setGroupTxnForm((prev) => ({ ...prev, memberIds: Array.from(event.currentTarget.selectedOptions, (option) => option.value), err: "" }))}>{house.members.filter((item) => item.status === "ACTIVE").map((item) => <option key={item.id} value={item.id}>{item.id === me?.id ? `${item.name} (You)` : item.name}</option>)}</select></div><p className="split-preview">{groupTxnForm.memberIds.length && Number(groupTxnForm.amount) > 0 ? `Each selected member's share: $${(Math.round((Number(groupTxnForm.amount) / groupTxnForm.memberIds.length) * 100) / 100).toFixed(2)}` : "Select members to preview each person's share."}</p>{groupTxnForm.err && <div className="modal-err">{groupTxnForm.err}</div>}</>}</>}
+          {modal === "add-txn" && house && <><div className="modal-title">Add Transaction</div><div className="expense-mode-tabs"><button type="button" className={`expense-mode-btn ${expenseMode === "single" ? "active" : ""}`} onClick={() => setExpenseMode("single")}>Single Expense</button><button type="button" className={`expense-mode-btn ${expenseMode === "group" ? "active" : ""}`} onClick={() => setExpenseMode("group")}>Group Expense</button></div>{expenseMode === "single" ? <><div className="modal-field"><label>Member</label><select className="modal-select" value={txnForm.memberId} onChange={(event) => setTxnForm((prev) => ({ ...prev, memberId: event.target.value }))}><option value="">Select a member...</option>{house.members.filter((item) => item.id !== me?.id).map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></div><div className="modal-field"><label>Description</label><input className="modal-input" value={txnForm.desc} onChange={(event) => setTxnForm((prev) => ({ ...prev, desc: event.target.value }))} /></div><div className="modal-field"><label>Amount</label><input className="modal-input" type="number" value={txnForm.amount} onChange={(event) => setTxnForm((prev) => ({ ...prev, amount: event.target.value }))} /></div><div className="direction-toggle"><button type="button" className={`dir-btn ${txnForm.direction === "you-get" ? "active" : ""}`} onClick={() => setTxnForm((prev) => ({ ...prev, direction: "you-get" }))}>You get</button><button type="button" className={`dir-btn ${txnForm.direction === "you-pay" ? "active" : ""}`} onClick={() => setTxnForm((prev) => ({ ...prev, direction: "you-pay" }))}>You pay</button></div>{txnForm.err && <div className="modal-err">{txnForm.err}</div>}</> : <><div className="modal-field"><label>Description</label><input className="modal-input" value={groupTxnForm.desc} onChange={(event) => setGroupTxnForm((prev) => ({ ...prev, desc: event.target.value }))} /></div><div className="modal-field"><label>Total amount</label><input className="modal-input" type="number" value={groupTxnForm.amount} onChange={(event) => setGroupTxnForm((prev) => ({ ...prev, amount: event.target.value }))} /></div><div className="modal-field"><label>Applies to</label><div className="member-check-list">{house.members.filter((item) => item.status === "ACTIVE").map((item) => <label className="member-check-row" key={item.id}><input type="checkbox" checked={groupTxnForm.memberIds.includes(item.id)} onChange={() => toggleGroupMember(item.id)} /><span>{item.id === me?.id ? `${item.name} (You)` : item.name}</span></label>)}</div></div><p className="split-preview">{groupSharePreview()}</p>{groupTxnForm.err && <div className="modal-err">{groupTxnForm.err}</div>}</>}</>}
           <div className="modal-row" style={{ marginTop: 16 }}><button className="btn-outline" onClick={() => { setModal(null); setChoreToDelete(null); setExpenseMode("single"); }}>Cancel</button><button className={modal === "delete-chore" ? "btn-sm-red" : "btn-sm-green"} onClick={modal === "add-chore" ? addChore : modal === "add-txn" ? expenseMode === "group" ? addGroupTxn : addTxn : modal === "delete-chore" ? deleteChore : submitModal}>{modal === "add-txn" ? "Add" : modal === "delete-chore" ? "Delete" : "Save"}</button></div>
         </div>
       </div>

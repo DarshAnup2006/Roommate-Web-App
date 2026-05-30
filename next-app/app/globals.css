@@ -850,12 +850,33 @@ button {
   color: var(--green-light);
 }
 
-.member-multi-select {
-  min-height: 132px;
+.member-check-list {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: 0.5px solid var(--border-secondary);
+  border-radius: var(--radius-md);
+  background: var(--bg-secondary);
 }
 
-.member-multi-select option {
-  padding: 8px;
+.member-check-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border-bottom: 0.5px solid var(--border-tertiary);
+  color: var(--text-primary);
+  font-size: 13px;
+}
+
+.member-check-row:last-child {
+  border-bottom: 0;
+}
+
+.member-check-row input {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--green);
 }
 
 .split-preview {
