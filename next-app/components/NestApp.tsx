@@ -43,9 +43,22 @@ function initials(name?: string | null) {
     .slice(0, 2);
 }
 
+function colorIndexFromId(value?: string | null) {
+  const source = value || "";
+  let hash = 0;
+  for (let index = 0; index < source.length; index += 1) {
+    hash = (hash * 31 + source.charCodeAt(index)) >>> 0;
+  }
+  return hash % colors.length;
+}
+
 function avatarStyle(index: number) {
   const color = colors[index % colors.length];
   return { background: color.bg, color: color.fg };
+}
+
+function memberAvatarStyle(member?: Pick<Member, "userId" | "id"> | null) {
+  return avatarStyle(colorIndexFromId(member?.userId || member?.id));
 }
 
 async function api<T>(path: string, options: RequestInit = {}): Promise<T> {
@@ -492,7 +505,7 @@ export default function NestApp() {
                 <button className="delete-chore-btn" aria-label={`Delete ${chore.name}`} onClick={() => { setChoreToDelete(chore); setModal("delete-chore"); }}>Delete</button>
               </div>
               <div className="chore-assignee">
-                <div className="assignee-av" style={avatarStyle(Math.max(0, house?.members.findIndex((item) => item.id === memberId) || 0))}>{initials(member?.name || "?")}</div>
+                <div className="assignee-av" style={memberAvatarStyle(member)}>{initials(member?.name || "?")}</div>
                 <span className="assignee-name">{member?.id === me?.id ? "You" : member?.name || "?"}</span>
                 {done && <span className="assignee-done">✓ Done</span>}
               </div>
@@ -529,7 +542,7 @@ export default function NestApp() {
           const net = netBal(me.id, member.id);
           return (
             <div className="mem-row" key={member.id} onClick={() => setSelectedMember(member.id)}>
-              <div className="mem-info"><div className="av-md" style={avatarStyle(index + 1)}>{initials(member.name)}</div><div><div className="mem-name">{member.name}</div><div className="mem-sub">tap to see history</div></div></div>
+              <div className="mem-info"><div className="av-md" style={memberAvatarStyle(member)}>{initials(member.name)}</div><div><div className="mem-name">{member.name}</div><div className="mem-sub">tap to see history</div></div></div>
               <span className={`chip-bal ${net > 0 ? "chip-owe" : net < 0 ? "chip-owed" : "chip-zero"}`}>{net > 0 ? `You pay $${net.toFixed(2)}` : net < 0 ? `You get $${Math.abs(net).toFixed(2)}` : "Settled"}</span>
             </div>
           );
@@ -597,7 +610,7 @@ export default function NestApp() {
             return (
               <div className="member-manage-row" key={member.id}>
                 <div className="member-main">
-                  <div className="av-md" style={avatarStyle(Math.max(0, house.members.findIndex((item) => item.id === member.id)))}>{initials(member.name)}</div>
+                  <div className="av-md" style={memberAvatarStyle(member)}>{initials(member.name)}</div>
                   <div className="member-text">
                     <div className="member-name-line"><span className="mem-name">{self ? "You" : member.name}</span>{member.role === "ADMIN" && <span className="admin-badge">Admin</span>}</div>
                     <div className="mem-sub">{member.email}{member.isCreator ? " · Creator" : ""}</div>
