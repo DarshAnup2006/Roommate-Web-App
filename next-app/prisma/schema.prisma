@@ -1,0 +1,107 @@
+generator client {
+  provider   = "prisma-client-js"
+  engineType = "client"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id           String   @id @default(cuid())
+  name         String
+  email        String   @unique
+  passwordHash String
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  memberships  HouseMember[]
+  completions  ChoreCompletion[]
+  fromTxns     Transaction[] @relation("FromUser")
+  toTxns       Transaction[] @relation("ToUser")
+}
+
+model House {
+  id        String   @id @default(cuid())
+  name      String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  members  HouseMember[]
+  invites  HouseInvite[]
+  chores   Chore[]
+  txns     Transaction[]
+}
+
+model HouseMember {
+  id        String   @id @default(cuid())
+  status    String   @default("ACTIVE")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  userId  String
+  houseId String
+  user    User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  house   House @relation(fields: [houseId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, houseId])
+}
+
+model HouseInvite {
+  id        String   @id @default(cuid())
+  email     String
+  accepted  Boolean  @default(false)
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  houseId String
+  house   House @relation(fields: [houseId], references: [id], onDelete: Cascade)
+
+  @@index([email, accepted])
+}
+
+model Chore {
+  id         String   @id @default(cuid())
+  name       String
+  difficulty Int      @default(1)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  houseId     String
+  house       House @relation(fields: [houseId], references: [id], onDelete: Cascade)
+  completions ChoreCompletion[]
+}
+
+model ChoreCompletion {
+  id         String   @id @default(cuid())
+  weekNumber Int
+  completed  Boolean  @default(true)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  choreId String
+  userId  String
+  chore   Chore @relation(fields: [choreId], references: [id], onDelete: Cascade)
+  user    User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([choreId, userId, weekNumber])
+}
+
+model Transaction {
+  id          String   @id @default(cuid())
+  amount      Decimal  @db.Decimal(10, 2)
+  description String
+  date        DateTime
+  paid        Boolean  @default(false)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  houseId    String
+  fromUserId String
+  toUserId   String
+  house      House @relation(fields: [houseId], references: [id], onDelete: Cascade)
+  fromUser   User  @relation("FromUser", fields: [fromUserId], references: [id], onDelete: Cascade)
+  toUser     User  @relation("ToUser", fields: [toUserId], references: [id], onDelete: Cascade)
+}

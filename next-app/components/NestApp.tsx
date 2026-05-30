@@ -1,0 +1,482 @@
+"use client";
+
+import { useEffect, useMemo, useState } from "react";
+import { AGREEMENT_TEMPLATE } from "@/lib/template";
+
+type Tab = "chores" | "expenses" | "agreement" | "house";
+type AuthTab = "login" | "signup";
+type Member = { id: string; userId: string; name: string; email: string; status: string };
+type House = { id: string; name: string; members: Member[] };
+type Chore = { id: string; name: string; difficulty: number; doneByWeek: Record<number, string[]> };
+type Txn = {
+  id: string;
+  from: string;
+  to: string;
+  fromUserId: string;
+  toUserId: string;
+  amount: number;
+  desc: string;
+  date: string;
+  paid: boolean;
+};
+type Invite = { id: string; houseId: string; houseName: string; email: string; expiresAt: string };
+type User = { id: string; name: string; email: string };
+
+const colors = [
+  { bg: "#3B6D11", fg: "#EAF3DE" },
+  { bg: "#993C1D", fg: "#FAECE7" },
+  { bg: "#854F0B", fg: "#FAEEDA" },
+  { bg: "#185FA5", fg: "#E6F1FB" },
+  { bg: "#534AB7", fg: "#EEEDFE" },
+];
+
+function today() {
+  return new Date().toISOString().slice(0, 10);
+}
+
+function initials(name: string) {
+  return name
+    .split(" ")
+    .map((word) => word[0])
+    .join("")
+    .toUpperCase()
+    .slice(0, 2);
+}
+
+function avatarStyle(index: number) {
+  const color = colors[index % colors.length];
+  return { background: color.bg, color: color.fg };
+}
+
+async function api<T>(path: string, options: RequestInit = {}): Promise<T> {
+  const res = await fetch(path, {
+    ...options,
+    headers: { "Content-Type": "application/json", ...(options.headers || {}) },
+  });
+  const text = await res.text();
+  const data = text ? JSON.parse(text) : null;
+  if (!res.ok) throw new Error(data?.error || `Request failed with status ${res.status}`);
+  return data;
+}
+
+export default function NestApp() {
+  const [page, setPage] = useState<"login" | "app">("login");
+  const [authTab, setAuthTab] = useState<AuthTab>("login");
+  const [currentUser, setCurrentUser] = useState<User | null>(null);
+  const [loginErr, setLoginErr] = useState("");
+  const [appErr, setAppErr] = useState("");
+  const [inviteMsg, setInviteMsg] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [authLoading, setAuthLoading] = useState(false);
+  const [tab, setTabState] = useState<Tab>("house");
+  const [houses, setHouses] = useState<House[]>([]);
+  const [activeHouse, setActiveHouse] = useState<string | null>(null);
+  const [chores, setChores] = useState<Record<string, Chore[]>>({});
+  const [txns, setTxns] = useState<Record<string, Txn[]>>({});
+  const [invites, setInvites] = useState<Invite[]>([]);
+  const [numWeeks, setNumWeeks] = useState<Record<string, number>>({});
+  const [choreWeek, setChoreWeek] = useState(1);
+  const [weekPage, setWeekPage] = useState(0);
+  const [selectedMember, setSelectedMember] = useState<string | null>(null);
+  const [modal, setModal] = useState<null | "create-house" | "add-member" | "view-members" | "set-weeks" | "add-chore" | "add-txn">(null);
+  const [modalInput, setModalInput] = useState("");
+  const [newChoreName, setNewChoreName] = useState("");
+  const [newChoreDifficulty, setNewChoreDifficulty] = useState("");
+  const [txnForm, setTxnForm] = useState({ memberId: "", desc: "", amount: "", direction: "you-get", err: "" });
+  const [pdfName, setPdfName] = useState<string | null>(null);
+  const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
+
+  const house = houses.find((item) => item.id === activeHouse) || houses[0] || null;
+  const me = house?.members.find((member) => member.userId === currentUser?.id);
+
+  function setTab(next: Tab) {
+    setTabState(next);
+    setSelectedMember(null);
+    if (next !== "house") setInviteMsg("");
+  }
+
+  async function loadHouseData(houseId: string, sourceHouses = houses) {
+    const [rawChores, rawTxns] = await Promise.all([
+      api<any[]>(`/api/houses/${houseId}/chores`),
+      api<any[]>(`/api/houses/${houseId}/transactions`),
+    ]);
+    const currentHouse = sourceHouses.find((item) => item.id === houseId) || house;
+    setChores((prev) => ({
+      ...prev,
+      [houseId]: rawChores.map((chore) => {
+        const doneByWeek: Record<number, string[]> = {};
+        chore.completions?.forEach((completion: any) => {
+          if (!completion.completed) return;
+          const member = currentHouse?.members.find((item) => item.userId === completion.userId);
+          if (member) doneByWeek[completion.weekNumber] = [...(doneByWeek[completion.weekNumber] || []), member.id];
+        });
+        return { id: chore.id, name: chore.name, difficulty: chore.difficulty || 1, doneByWeek };
+      }),
+    }));
+    setTxns((prev) => ({
+      ...prev,
+      [houseId]: rawTxns.map((txn) => {
+        const from = currentHouse?.members.find((item) => item.userId === txn.fromUser.id);
+        const to = currentHouse?.members.find((item) => item.userId === txn.toUser.id);
+        return {
+          id: txn.id,
+          from: from?.id || txn.fromUser.id,
+          to: to?.id || txn.toUser.id,
+          fromUserId: txn.fromUser.id,
+          toUserId: txn.toUser.id,
+          amount: Number(txn.amount || 0),
+          desc: txn.description || "",
+          date: txn.date || today(),
+          paid: Boolean(txn.paid),
+        };
+      }),
+    }));
+  }
+
+  async function loadApp() {
+    setLoading(true);
+    setAppErr("");
+    try {
+      const [houseData, inviteData] = await Promise.all([api<House[]>("/api/houses"), api<Invite[]>("/api/invites")]);
+      setHouses(houseData);
+      setInvites(inviteData);
+      const nextActive = activeHouse && houseData.some((item) => item.id === activeHouse) ? activeHouse : houseData[0]?.id || null;
+      setActiveHouse(nextActive);
+      setNumWeeks((prev) => Object.fromEntries(houseData.map((item) => [item.id, prev[item.id] || 3])));
+      if (nextActive) await loadHouseData(nextActive, houseData);
+    } catch (error) {
+      setAppErr(error instanceof Error ? error.message : "Could not load app");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  useEffect(() => {
+    api<{ user: User }>("/api/auth/me")
+      .then(({ user }) => {
+        setCurrentUser(user);
+        setPage("app");
+      })
+      .catch(() => setPage("login"))
+      .finally(() => setLoading(false));
+  }, []);
+
+  useEffect(() => {
+    if (page === "app" && currentUser) void loadApp();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [page, currentUser]);
+
+  const visibleWeeks = useMemo(() => {
+    const total = activeHouse ? numWeeks[activeHouse] || 3 : 3;
+    const start = weekPage * 3 + 1;
+    return Array.from({ length: Math.min(3, total - start + 1) }, (_, index) => start + index);
+  }, [activeHouse, numWeeks, weekPage]);
+
+  function assignmentsForWeek() {
+    if (!house) return [];
+    const activeMembers = house.members.filter((member) => member.status === "ACTIVE");
+    const list = chores[house.id] || [];
+    if (!activeMembers.length) return [];
+    return list.map((chore, index) => ({ chore, memberId: activeMembers[(index + choreWeek - 1) % activeMembers.length].id }));
+  }
+
+  function netBal(a: string, b: string) {
+    return (house ? txns[house.id] || [] : []).reduce((sum, txn) => {
+      if (!txn.paid && txn.from === a && txn.to === b) return sum + txn.amount;
+      if (!txn.paid && txn.from === b && txn.to === a) return sum - txn.amount;
+      return sum;
+    }, 0);
+  }
+
+  async function loginOrSignup(form: FormData) {
+    setAuthLoading(true);
+    setLoginErr("");
+    try {
+      const payload = Object.fromEntries(form.entries());
+      if (authTab === "signup" && payload.password !== payload.confirm) throw new Error("Passwords do not match");
+      const result = await api<{ user: User }>(`/api/auth/${authTab}`, {
+        method: "POST",
+        body: JSON.stringify(payload),
+      });
+      setCurrentUser(result.user);
+      setInviteMsg("");
+      setTabState("house");
+      setPage("app");
+    } catch (error) {
+      setLoginErr(error instanceof Error ? error.message : "Authentication failed");
+    } finally {
+      setAuthLoading(false);
+    }
+  }
+
+  async function logout() {
+    await api("/api/auth/logout", { method: "POST" }).catch(() => null);
+    setCurrentUser(null);
+    setPage("login");
+    setHouses([]);
+    setInvites([]);
+    setShowLogoutConfirm(false);
+  }
+
+  async function submitModal() {
+    if (!modal) return;
+    try {
+      if (modal === "create-house" && modalInput.trim()) {
+        await api("/api/houses", { method: "POST", body: JSON.stringify({ name: modalInput.trim() }) });
+        setTabState("chores");
+      }
+      if (modal === "add-member" && house && modalInput.trim()) {
+        const result = await api<{ message: string }>(`/api/houses/${house.id}/members`, {
+          method: "POST",
+          body: JSON.stringify({ email: modalInput.trim() }),
+        });
+        setInviteMsg(result.message);
+      }
+      if (modal === "set-weeks" && activeHouse) {
+        const value = Math.max(1, Math.min(52, Number(modalInput || 3)));
+        setNumWeeks((prev) => ({ ...prev, [activeHouse]: value }));
+        setWeekPage(0);
+        setChoreWeek(1);
+      }
+      setModal(null);
+      setModalInput("");
+      await loadApp();
+    } catch (error) {
+      setAppErr(error instanceof Error ? error.message : "Action failed");
+    }
+  }
+
+  async function addChore() {
+    if (!house) return;
+    await api(`/api/houses/${house.id}/chores`, {
+      method: "POST",
+      body: JSON.stringify({ name: newChoreName.trim(), difficulty: Number(newChoreDifficulty || 1) }),
+    });
+    setModal(null);
+    setNewChoreName("");
+    setNewChoreDifficulty("");
+    await loadHouseData(house.id);
+  }
+
+  async function completeChore(chore: Chore, isDone: boolean) {
+    if (!house) return;
+    await api(`/api/chores/${chore.id}/complete`, {
+      method: "POST",
+      body: JSON.stringify({ weekNumber: choreWeek, completed: !isDone }),
+    });
+    await loadHouseData(house.id);
+  }
+
+  async function addTxn() {
+    if (!house || !me) return;
+    const member = house.members.find((item) => item.id === txnForm.memberId);
+    if (!member) return setTxnForm((prev) => ({ ...prev, err: "Please select a member." }));
+    const body = {
+      fromUserId: txnForm.direction === "you-get" ? member.userId : me.userId,
+      toUserId: txnForm.direction === "you-get" ? me.userId : member.userId,
+      amount: Number(txnForm.amount),
+      description: txnForm.desc,
+      date: today(),
+    };
+    await api(`/api/houses/${house.id}/transactions`, { method: "POST", body: JSON.stringify(body) });
+    setModal(null);
+    setTxnForm({ memberId: "", desc: "", amount: "", direction: "you-get", err: "" });
+    await loadHouseData(house.id);
+  }
+
+  if (loading && !currentUser) return <div className="app-root"><div className="login-wrap"><div className="card">Loading...</div></div></div>;
+
+  if (page === "login") {
+    return (
+      <div className="app-root">
+        <div className="login-wrap">
+          <form className="login-card" onSubmit={(event) => { event.preventDefault(); void loginOrSignup(new FormData(event.currentTarget)); }}>
+            <div className="brand-block">
+              <div className="brand-icon">🏠</div>
+              <div className="brand-nm">Nest</div>
+              <div className="brand-tag">Shared living, simplified</div>
+            </div>
+            <div className="auth-tabs">
+              <button type="button" className={`auth-tab ${authTab === "login" ? "active" : ""}`} onClick={() => setAuthTab("login")}>Log In</button>
+              <button type="button" className={`auth-tab ${authTab === "signup" ? "active" : ""}`} onClick={() => setAuthTab("signup")}>Sign Up</button>
+            </div>
+            {authTab === "signup" && <div className="field"><label>Full name</label><input name="name" placeholder="Alex Johnson" /></div>}
+            <div className="field"><label>Email</label><input name="email" type="email" placeholder="you@example.com" required /></div>
+            <div className="field"><label>Password</label><input name="password" type="password" placeholder="••••••••" required /></div>
+            {authTab === "signup" && <div className="field"><label>Confirm password</label><input name="confirm" type="password" placeholder="••••••••" /></div>}
+            {loginErr && <div className="err">{loginErr}</div>}
+            <button className="btn-green" disabled={authLoading}>{authLoading ? "Working..." : authTab === "login" ? "Log In" : "Create Account"}</button>
+          </form>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="app-root">
+      <div className="shell">
+        <div className="topbar">
+          <div className="brand">🏠 Nest</div>
+          <button className="house-pill" onClick={() => setTab("house")}>{house?.name || "No house"}</button>
+          <div className="topbar-right">
+            <div className="av">{initials(currentUser?.name || currentUser?.email || "me")}</div>
+            <button className="logout-btn" onClick={() => setShowLogoutConfirm(true)}>Log out</button>
+          </div>
+        </div>
+        <div className="content">
+          {appErr && <div className="card"><p className="err">{appErr}</p></div>}
+          {!loading && !houses.length && !invites.length && <EmptyHouses onCreate={() => setModal("create-house")} />}
+          {tab === "chores" && house && renderChores()}
+          {tab === "expenses" && house && renderExpenses()}
+          {tab === "agreement" && house && renderAgreement()}
+          {tab === "house" && renderHouse()}
+        </div>
+        <div className="bottom-nav">
+          {(["chores", "expenses", "agreement", "house"] as Tab[]).map((item) => (
+            <button key={item} className={`nav-btn ${tab === item ? "active" : ""}`} onClick={() => setTab(item)}>
+              <span className="nav-icon">{item === "chores" ? "🧹" : item === "expenses" ? "💸" : item === "agreement" ? "📋" : "🏠"}</span>
+              <span>{item[0].toUpperCase() + item.slice(1)}</span>
+            </button>
+          ))}
+        </div>
+      </div>
+      {modal && renderModal()}
+      {showLogoutConfirm && (
+        <div className="modal-bg-center">
+          <div className="logout-modal">
+            <div className="modal-title">Log out?</div>
+            <p style={{ fontSize: 13, color: "var(--text-secondary)", marginBottom: 20 }}>You will be returned to the login screen.</p>
+            <div className="modal-row"><button className="btn-outline" onClick={() => setShowLogoutConfirm(false)}>Cancel</button><button className="btn-sm-red" onClick={logout}>Log out</button></div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+
+  function renderChores() {
+    const totalWeeks = house ? numWeeks[house.id] || 3 : 3;
+    const assignments = assignmentsForWeek();
+    return (
+      <>
+        <div className="chore-controls">
+          <button className="set-weeks-btn" onClick={() => { setModalInput(String(totalWeeks)); setModal("set-weeks"); }}>Set number of weeks <span>{totalWeeks} weeks</span></button>
+          <button className="add-chore-bar" onClick={() => setModal("add-chore")}>Add a chore +</button>
+        </div>
+        <div className="week-nav">
+          <button className="week-nav-arrow" disabled={weekPage === 0} onClick={() => { setWeekPage(weekPage - 1); setChoreWeek(Math.max(1, (weekPage - 1) * 3 + 1)); }}>◀</button>
+          <div className="week-tabs">{visibleWeeks.map((week) => <button key={week} className={`tog-btn ${week === choreWeek ? "active" : ""}`} onClick={() => setChoreWeek(week)}>Week {week}</button>)}</div>
+          <button className="week-nav-arrow" disabled={(weekPage + 1) * 3 >= totalWeeks} onClick={() => { setWeekPage(weekPage + 1); setChoreWeek((weekPage + 1) * 3 + 1); }}>▶</button>
+        </div>
+        {!assignments.length && <div className="card"><p style={{ fontSize: 13, color: "var(--text-secondary)" }}>No chores yet. Add one to get started.</p></div>}
+        {assignments.map(({ chore, memberId }) => {
+          const member = house?.members.find((item) => item.id === memberId);
+          const done = (chore.doneByWeek[choreWeek] || []).includes(memberId);
+          const mine = me?.id === memberId;
+          return (
+            <div className="chore-card" key={chore.id}>
+              <div className="chore-header">
+                <button className={`chk ${done ? "done" : ""}`} disabled={!mine} onClick={() => completeChore(chore, done)}>{done ? "✓" : ""}</button>
+                <span className={`chore-name ${done ? "done" : ""}`}>{chore.name}</span>
+              </div>
+              <div className="chore-assignee">
+                <div className="assignee-av" style={avatarStyle(Math.max(0, house?.members.findIndex((item) => item.id === memberId) || 0))}>{initials(member?.name || "?")}</div>
+                <span className="assignee-name">{member?.id === me?.id ? "You" : member?.name || "?"}</span>
+                {done && <span className="assignee-done">✓ Done</span>}
+              </div>
+            </div>
+          );
+        })}
+      </>
+    );
+  }
+
+  function renderExpenses() {
+    if (!house || !me) return null;
+    if (selectedMember) {
+      const member = house.members.find((item) => item.id === selectedMember);
+      if (!member) return null;
+      const rows = (txns[house.id] || []).filter((txn) => txn.from === member.id || txn.to === member.id);
+      return (
+        <>
+          <button className="back-btn" onClick={() => setSelectedMember(null)}>← Back</button>
+          <div className="card">
+            <div className="card-title">{member.name}</div>
+            {rows.length === 0 && <p style={{ fontSize: 13, color: "var(--text-secondary)" }}>No transactions yet.</p>}
+            {rows.map((txn) => <TxnRow key={txn.id} txn={txn} member={member} />)}
+          </div>
+        </>
+      );
+    }
+    const others = house.members.filter((member) => member.status === "ACTIVE" && member.id !== me.id);
+    return (
+      <div className="card">
+        <div className="exp-header"><div className="card-title" style={{ marginBottom: 0 }}>Split Expenses</div><button className="add-txn-btn" onClick={() => setModal("add-txn")}>+ Add Transaction</button></div>
+        {others.length === 0 && <p style={{ fontSize: 13, color: "var(--text-secondary)" }}>No other members yet. Add a registered user from the House tab first.</p>}
+        {others.map((member, index) => {
+          const net = netBal(me.id, member.id);
+          return (
+            <div className="mem-row" key={member.id} onClick={() => setSelectedMember(member.id)}>
+              <div className="mem-info"><div className="av-md" style={avatarStyle(index + 1)}>{initials(member.name)}</div><div><div className="mem-name">{member.name}</div><div className="mem-sub">tap to see history</div></div></div>
+              <span className={`chip-bal ${net > 0 ? "chip-owe" : net < 0 ? "chip-owed" : "chip-zero"}`}>{net > 0 ? `You pay $${net.toFixed(2)}` : net < 0 ? `You get $${Math.abs(net).toFixed(2)}` : "Settled"}</span>
+            </div>
+          );
+        })}
+      </div>
+    );
+  }
+
+  function TxnRow({ txn, member }: { txn: Txn; member: Member }) {
+    return <div className="txn-row"><div><div className="txn-desc">{txn.desc}</div><div className="txn-meta">{txn.date} · {txn.from === me?.id ? `You → ${member.name}` : `${member.name} → You`}</div></div><div style={{ display: "flex", gap: 8, alignItems: "center" }}><span>${txn.amount.toFixed(2)}</span>{txn.paid ? <span className="paid-badge">Paid</span> : <button className="mark-paid-btn" onClick={async () => { await api(`/api/transactions/${txn.id}/paid`, { method: "PATCH" }); if (house) await loadHouseData(house.id); }}>Mark paid</button>}</div></div>;
+  }
+
+  function renderAgreement() {
+    function downloadTemplate() {
+      const url = URL.createObjectURL(new Blob([AGREEMENT_TEMPLATE], { type: "text/plain;charset=utf-8" }));
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = "housing_agreement_template.txt";
+      link.click();
+      URL.revokeObjectURL(url);
+    }
+    return <div className="agreement-view"><div className="card"><div className="card-title">Housing Agreement</div><button className="btn-green" style={{ marginBottom: 12 }} onClick={downloadTemplate}>Download template</button><label className="upload-zone"><div style={{ fontSize: 24, marginBottom: 6 }}>📄</div><div style={{ fontSize: 13, color: "var(--text-secondary)" }}>{pdfName || "Tap to upload signed agreement (PDF)"}</div><input type="file" accept=".pdf" hidden onChange={(event) => setPdfName(event.target.files?.[0]?.name || null)} /></label></div><div className="card"><div className="sec-label">{pdfName ? `Preview - ${pdfName}` : "Template preview"}</div><div className="pdf-preview">{AGREEMENT_TEMPLATE}</div></div></div>;
+  }
+
+  function renderHouse() {
+    return (
+      <>
+        {inviteMsg && <div className="card"><p style={{ color: "var(--green)", fontSize: 13 }}>{inviteMsg}</p></div>}
+        {invites.length > 0 && <div className="sec-label">Invites</div>}
+        {invites.map((invite) => <div className="house-card" key={invite.id}><div><div className="house-nm">{invite.houseName}</div><div className="house-sub">Invited as {invite.email}</div></div><div style={{ display: "flex", gap: 8 }}><button className="btn-outline" onClick={() => handleInvite(invite.id, "decline")}>Decline</button><button className="btn-sm-green" onClick={() => handleInvite(invite.id, "accept")}>Accept</button></div></div>)}
+        <div className="sec-label" style={{ marginTop: invites.length ? 16 : 0 }}>Your Houses</div>
+        <button className="create-house-btn" onClick={() => setModal("create-house")}>+ Create a new house</button>
+        {houses.map((item) => <div className={`house-card ${item.id === activeHouse ? "sel" : ""}`} key={item.id}><button style={{ flex: 1, textAlign: "left", background: "none", border: 0 }} onClick={() => { setActiveHouse(item.id); void loadHouseData(item.id); }}><div className="house-nm">{item.name}{item.id === activeHouse ? " ✓" : ""}</div><div className="house-sub">{item.members.length} members</div></button><button className="dots-btn" onClick={() => { setActiveHouse(item.id); setModal("add-member"); }}>⋯</button></div>)}
+      </>
+    );
+  }
+
+  async function handleInvite(id: string, action: "accept" | "decline") {
+    const result = await api<{ message: string }>(`/api/invites/${id}/${action}`, { method: "POST" });
+    setInviteMsg(result.message);
+    await loadApp();
+  }
+
+  function renderModal() {
+    if (!modal) return null;
+    return (
+      <div className="modal-bg">
+        <div className="modal">
+          {modal === "create-house" && <><div className="modal-title">New house</div><input className="modal-input" value={modalInput} onChange={(event) => setModalInput(event.target.value)} placeholder="e.g. Maple Street House" /></>}
+          {modal === "add-member" && house && <><div className="modal-title">Add member to {house.name}</div><input className="modal-input" value={modalInput} onChange={(event) => setModalInput(event.target.value)} placeholder="Registered user email" /><p style={{ fontSize: 12, color: "var(--text-secondary)", margin: "12px 0" }}>They will see this invite when they sign in with that email.</p></>}
+          {modal === "set-weeks" && <><div className="modal-title">Set number of weeks</div><input className="modal-input" type="number" min={1} max={52} value={modalInput} onChange={(event) => setModalInput(event.target.value)} /></>}
+          {modal === "add-chore" && <><div className="modal-title">Add a chore</div><div className="modal-field"><label>Chore name</label><input className="modal-input" value={newChoreName} onChange={(event) => setNewChoreName(event.target.value)} /></div><div className="modal-field"><label>Difficulty</label><input className="modal-input" type="number" min={1} max={5} value={newChoreDifficulty} onChange={(event) => setNewChoreDifficulty(event.target.value)} /></div></>}
+          {modal === "add-txn" && house && <><div className="modal-title">Add Transaction</div><div className="modal-field"><label>Member</label><select className="modal-select" value={txnForm.memberId} onChange={(event) => setTxnForm((prev) => ({ ...prev, memberId: event.target.value }))}><option value="">Select a member...</option>{house.members.filter((item) => item.id !== me?.id).map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></div><div className="modal-field"><label>Description</label><input className="modal-input" value={txnForm.desc} onChange={(event) => setTxnForm((prev) => ({ ...prev, desc: event.target.value }))} /></div><div className="modal-field"><label>Amount</label><input className="modal-input" type="number" value={txnForm.amount} onChange={(event) => setTxnForm((prev) => ({ ...prev, amount: event.target.value }))} /></div><div className="direction-toggle"><button type="button" className={`dir-btn ${txnForm.direction === "you-get" ? "active" : ""}`} onClick={() => setTxnForm((prev) => ({ ...prev, direction: "you-get" }))}>You get</button><button type="button" className={`dir-btn ${txnForm.direction === "you-pay" ? "active" : ""}`} onClick={() => setTxnForm((prev) => ({ ...prev, direction: "you-pay" }))}>You pay</button></div>{txnForm.err && <div className="modal-err">{txnForm.err}</div>}</>}
+          <div className="modal-row" style={{ marginTop: 16 }}><button className="btn-outline" onClick={() => setModal(null)}>Cancel</button><button className="btn-sm-green" onClick={modal === "add-chore" ? addChore : modal === "add-txn" ? addTxn : submitModal}>{modal === "add-txn" ? "Add" : "Save"}</button></div>
+        </div>
+      </div>
+    );
+  }
+}
+
+function EmptyHouses({ onCreate }: { onCreate: () => void }) {
+  return <div className="card"><div className="card-title">Create your first house</div><p style={{ fontSize: 13, color: "var(--text-secondary)", marginBottom: 14 }}>Houses, chores, and expenses will be saved to your Postgres database.</p><button className="btn-green" onClick={onCreate}>Create House</button></div>;
+}
