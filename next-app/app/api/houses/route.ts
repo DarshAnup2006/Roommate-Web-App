@@ -26,7 +26,8 @@ export async function POST(request: Request) {
     const house = await prisma.house.create({
       data: {
         name,
-        members: { create: { userId: user.id, status: "ACTIVE" } },
+        creatorId: user.id,
+        members: { create: { userId: user.id, status: "ACTIVE", role: "ADMIN" } },
       },
       include: includeMembers,
     });

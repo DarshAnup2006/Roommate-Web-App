@@ -250,10 +250,49 @@ button {
 }
 
 .topbar-right {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 8px;
   min-width: 0;
+}
+
+.avatar-menu-btn {
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+
+.user-menu {
+  position: absolute;
+  top: 36px;
+  right: 0;
+  z-index: 30;
+  width: 160px;
+  overflow: hidden;
+  border: 0.5px solid var(--border-secondary);
+  border-radius: var(--radius-md);
+  background: var(--bg-primary);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12);
+}
+
+.user-menu button {
+  width: 100%;
+  padding: 11px 12px;
+  border: 0;
+  border-bottom: 0.5px solid var(--border-tertiary);
+  background: transparent;
+  color: var(--text-primary);
+  text-align: left;
+  font-size: 13px;
+}
+
+.user-menu button:last-child {
+  border-bottom: 0;
+}
+
+.user-menu .danger {
+  color: #a32d2d;
 }
 
 .av,
@@ -729,7 +768,7 @@ button {
   padding: 7px 10px;
   border: 0.5px solid var(--border-secondary);
   border-radius: var(--radius-md);
-  background: var(--bg-primary);
+  background: transparent;
   color: var(--text-secondary);
   font-size: 11px;
   font-weight: 500;
@@ -820,6 +859,107 @@ button {
   gap: 10px;
 }
 
+.member-house-title {
+  margin-top: -10px;
+  margin-bottom: 14px;
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+
+.rename-row {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+.add-member-full-btn {
+  width: 100%;
+  margin-bottom: 14px;
+  padding: 11px 16px;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: var(--green);
+  color: var(--green-light);
+  text-align: center;
+  font-weight: 500;
+}
+
+.member-list {
+  border: 0.5px solid var(--border-tertiary);
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+}
+
+.member-manage-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px;
+  border-bottom: 0.5px solid var(--border-tertiary);
+}
+
+.member-manage-row:last-child {
+  border-bottom: 0;
+}
+
+.member-main,
+.member-name-line,
+.member-controls {
+  display: flex;
+  align-items: center;
+}
+
+.member-main {
+  min-width: 0;
+  gap: 10px;
+}
+
+.member-text {
+  min-width: 0;
+}
+
+.member-name-line {
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.admin-badge {
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: var(--green);
+  color: var(--green-light);
+  font-size: 10px;
+  font-weight: 600;
+}
+
+.member-controls {
+  flex-shrink: 0;
+  gap: 6px;
+}
+
+.member-role-btn {
+  padding: 6px 8px;
+  border: 0.5px solid var(--border-secondary);
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 11px;
+}
+
+.remove-member-btn {
+  width: 28px;
+  height: 28px;
+  border: 1px solid #a32d2d;
+  border-radius: 50%;
+  background: transparent;
+  color: #a32d2d;
+  font-size: 18px;
+  line-height: 1;
+  font-weight: 600;
+}
+
 .direction-toggle {
   display: flex;
   overflow: hidden;
@@ -862,8 +1002,8 @@ button {
 .member-check-row {
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 10px 12px;
+  gap: 14px;
+  padding: 12px 14px;
   border-bottom: 0.5px solid var(--border-tertiary);
   color: var(--text-primary);
   font-size: 13px;
@@ -874,8 +1014,9 @@ button {
 }
 
 .member-check-row input {
-  width: 16px;
-  height: 16px;
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
   accent-color: var(--green);
 }
 
@@ -954,9 +1095,14 @@ button {
 
   .exp-header,
   .mem-row,
-  .txn-row {
+  .txn-row,
+  .member-manage-row {
     align-items: stretch;
     flex-direction: column;
+  }
+
+  .member-controls {
+    justify-content: flex-end;
   }
 
   .modal-row {

@@ -5,8 +5,8 @@ import { AGREEMENT_TEMPLATE } from "@/lib/template";
 
 type Tab = "chores" | "expenses" | "agreement" | "house";
 type AuthTab = "login" | "signup";
-type Member = { id: string; userId: string; name: string; email: string; status: string };
-type House = { id: string; name: string; members: Member[] };
+type Member = { id: string; userId: string; name: string; email: string; status: string; role: string; isCreator: boolean };
+type House = { id: string; name: string; creatorId: string; members: Member[] };
 type Chore = { id: string; name: string; difficulty: number; doneByWeek: Record<number, string[]> };
 type Txn = {
   id: string;
@@ -78,7 +78,7 @@ export default function NestApp() {
   const [choreWeek, setChoreWeek] = useState(1);
   const [weekPage, setWeekPage] = useState(0);
   const [selectedMember, setSelectedMember] = useState<string | null>(null);
-  const [modal, setModal] = useState<null | "create-house" | "add-member" | "view-members" | "set-weeks" | "add-chore" | "add-txn" | "delete-chore">(null);
+  const [modal, setModal] = useState<null | "create-house" | "add-member" | "view-members" | "set-weeks" | "add-chore" | "add-txn" | "delete-chore" | "remove-member" | "delete-account">(null);
   const [modalInput, setModalInput] = useState("");
   const [newChoreName, setNewChoreName] = useState("");
   const [newChoreDifficulty, setNewChoreDifficulty] = useState("");
@@ -88,6 +88,8 @@ export default function NestApp() {
   const [pdfName, setPdfName] = useState<string | null>(null);
   const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
   const [choreToDelete, setChoreToDelete] = useState<Chore | null>(null);
+  const [memberToRemove, setMemberToRemove] = useState<Member | null>(null);
+  const [showUserMenu, setShowUserMenu] = useState(false);
 
   const house = houses.find((item) => item.id === activeHouse) || houses[0] || null;
   const me = house?.members.find((member) => member.userId === currentUser?.id);
@@ -219,6 +221,17 @@ export default function NestApp() {
     setHouses([]);
     setInvites([]);
     setShowLogoutConfirm(false);
+    setShowUserMenu(false);
+  }
+
+  async function deleteAccount() {
+    await api("/api/auth/account", { method: "DELETE" });
+    setCurrentUser(null);
+    setPage("login");
+    setHouses([]);
+    setInvites([]);
+    setModal(null);
+    setShowUserMenu(false);
   }
 
   async function submitModal() {
@@ -325,6 +338,39 @@ export default function NestApp() {
     await loadHouseData(house.id);
   }
 
+  async function renameHouse() {
+    if (!house || !modalInput.trim()) return;
+    await api(`/api/houses/${house.id}`, {
+      method: "PATCH",
+      body: JSON.stringify({ name: modalInput.trim() }),
+    });
+    setModalInput("");
+    await loadApp();
+  }
+
+  async function updateMemberRole(member: Member, role: "ADMIN" | "MEMBER") {
+    if (!house) return;
+    await api(`/api/houses/${house.id}/members/${member.id}`, {
+      method: "PATCH",
+      body: JSON.stringify({ role }),
+    });
+    await loadApp();
+  }
+
+  async function removeMember() {
+    if (!house || !memberToRemove) return;
+    const result = await api<{ removed: boolean; houseDeleted: boolean }>(`/api/houses/${house.id}/members/${memberToRemove.id}`, {
+      method: "DELETE",
+    });
+    setModal(null);
+    setMemberToRemove(null);
+    if (result.houseDeleted) {
+      setActiveHouse(null);
+      setTabState("house");
+    }
+    await loadApp();
+  }
+
   function toggleGroupMember(memberId: string) {
     setGroupTxnForm((prev) => ({
       ...prev,
@@ -377,8 +423,8 @@ export default function NestApp() {
           <div className="brand">🏠 Nest</div>
           <button className="house-pill" onClick={() => setTab("house")}>{house?.name || "No house"}</button>
           <div className="topbar-right">
-            <div className="av">{initials(currentUser?.name || currentUser?.email || "me")}</div>
-            <button className="logout-btn" onClick={() => setShowLogoutConfirm(true)}>Log out</button>
+            <button className="avatar-menu-btn" onClick={() => setShowUserMenu((value) => !value)}><span className="av">{initials(currentUser?.name || currentUser?.email || "me")}</span></button>
+            {showUserMenu && <div className="user-menu"><button onClick={() => { setShowUserMenu(false); setShowLogoutConfirm(true); }}>Logout</button><button className="danger" onClick={() => { setShowUserMenu(false); setModal("delete-account"); }}>Delete Account</button></div>}
           </div>
         </div>
         <div className="content">
@@ -515,7 +561,45 @@ export default function NestApp() {
         <div className="house-section">
           <div className="sec-label">Your Houses</div>
           {houses.length === 0 && <div className="card"><p style={{ fontSize: 13, color: "var(--text-secondary)" }}>No houses yet. Create one to get started.</p></div>}
-          {houses.map((item) => <div className={`house-card house-list-card ${item.id === activeHouse ? "sel" : ""}`} key={item.id}><button className="house-select-btn" onClick={() => { setActiveHouse(item.id); void loadHouseData(item.id); }}><div className="house-avatar">{initials(item.name)}</div><div><div className="house-nm">{item.name}</div><div className="house-sub">{item.members.length} member{item.members.length === 1 ? "" : "s"}{item.id === activeHouse ? " · Active" : ""}</div></div></button><button className="member-action-btn" onClick={() => { setActiveHouse(item.id); setModal("add-member"); }}>Add member</button></div>)}
+          {houses.map((item) => <div className={`house-card house-list-card ${item.id === activeHouse ? "sel" : ""}`} key={item.id}><button className="house-select-btn" onClick={() => { setActiveHouse(item.id); void loadHouseData(item.id); }}><div className="house-avatar">{initials(item.name)}</div><div><div className="house-nm">{item.name}</div><div className="house-sub">{item.members.length} member{item.members.length === 1 ? "" : "s"}{item.id === activeHouse ? " · Active" : ""}</div></div></button><button className="member-action-btn" onClick={() => { setActiveHouse(item.id); setModalInput(item.name); setModal("view-members"); }}>View Members</button></div>)}
+        </div>
+      </>
+    );
+  }
+
+  function renderMembersView() {
+    if (!house || !me) return null;
+    const admin = me.role === "ADMIN";
+    const creator = currentUser?.id === house.creatorId;
+    return (
+      <>
+        <div className="modal-title">Members</div>
+        <div className="member-house-title">{house.name}</div>
+        {admin && <div className="rename-row"><input className="modal-input" value={modalInput} onChange={(event) => setModalInput(event.target.value)} /><button className="btn-sm-green" onClick={renameHouse}>Rename</button></div>}
+        {admin && <button className="add-member-full-btn" onClick={() => { setModalInput(""); setModal("add-member"); }}>Add member</button>}
+        <div className="member-list">
+          {house.members.map((member) => {
+            const self = member.id === me.id;
+            const canRemove = self || (admin && !member.isCreator);
+            const canMakeAdmin = admin && member.role !== "ADMIN";
+            const canRemoveAdmin = creator && member.role === "ADMIN" && !member.isCreator;
+            return (
+              <div className="member-manage-row" key={member.id}>
+                <div className="member-main">
+                  <div className="av-md" style={avatarStyle(Math.max(0, house.members.findIndex((item) => item.id === member.id)))}>{initials(member.name)}</div>
+                  <div className="member-text">
+                    <div className="member-name-line"><span className="mem-name">{self ? "You" : member.name}</span>{member.role === "ADMIN" && <span className="admin-badge">Admin</span>}</div>
+                    <div className="mem-sub">{member.email}{member.isCreator ? " · Creator" : ""}</div>
+                  </div>
+                </div>
+                <div className="member-controls">
+                  {canMakeAdmin && <button className="member-role-btn" onClick={() => updateMemberRole(member, "ADMIN")}>Make admin</button>}
+                  {canRemoveAdmin && <button className="member-role-btn" onClick={() => updateMemberRole(member, "MEMBER")}>Remove admin</button>}
+                  {canRemove && <button className="remove-member-btn" aria-label={self ? "Leave house" : `Remove ${member.name}`} onClick={() => { setMemberToRemove(member); setModal("remove-member"); }}>-</button>}
+                </div>
+              </div>
+            );
+          })}
         </div>
       </>
     );
@@ -534,11 +618,15 @@ export default function NestApp() {
         <div className="modal">
           {modal === "create-house" && <><div className="modal-title">New house</div><input className="modal-input" value={modalInput} onChange={(event) => setModalInput(event.target.value)} placeholder="e.g. Maple Street House" /></>}
           {modal === "add-member" && house && <><div className="modal-title">Add member to {house.name}</div><input className="modal-input" value={modalInput} onChange={(event) => setModalInput(event.target.value)} placeholder="Registered user email" /><p style={{ fontSize: 12, color: "var(--text-secondary)", margin: "12px 0" }}>They will see this invite when they sign in with that email.</p></>}
+          {modal === "view-members" && renderMembersView()}
+          {modal === "remove-member" && memberToRemove && <><div className="modal-title">{memberToRemove.id === me?.id ? "Leave house?" : "Remove member?"}</div><p style={{ fontSize: 13, color: "var(--text-secondary)", marginBottom: 12 }}>{memberToRemove.id === me?.id && house?.members.length === 1 ? "You are the last member. Leaving will permanently delete this house." : memberToRemove.id === me?.id ? "You will leave this house. If you are the last admin, make another member an admin first." : `${memberToRemove.name} will be removed from this house.`}</p></>}
+          {modal === "delete-account" && <><div className="modal-title">Delete account?</div><p style={{ fontSize: 13, color: "var(--text-secondary)", marginBottom: 12 }}>This change will be permanent. Are you sure you want to delete your account?</p></>}
           {modal === "set-weeks" && <><div className="modal-title">Set number of weeks</div><input className="modal-input" type="number" min={1} max={52} value={modalInput} onChange={(event) => setModalInput(event.target.value)} /></>}
           {modal === "add-chore" && <><div className="modal-title">Add a chore</div><div className="modal-field"><label>Chore name</label><input className="modal-input" value={newChoreName} onChange={(event) => setNewChoreName(event.target.value)} /></div><div className="modal-field"><label>Difficulty</label><input className="modal-input" type="number" min={1} max={5} value={newChoreDifficulty} onChange={(event) => setNewChoreDifficulty(event.target.value)} /></div></>}
           {modal === "delete-chore" && <><div className="modal-title">Delete chore?</div><p style={{ fontSize: 13, color: "var(--text-secondary)", marginBottom: 12 }}>{choreToDelete ? `"${choreToDelete.name}" will be permanently removed.` : "This chore will be permanently removed."}</p></>}
           {modal === "add-txn" && house && <><div className="modal-title">Add Transaction</div><div className="expense-mode-tabs"><button type="button" className={`expense-mode-btn ${expenseMode === "single" ? "active" : ""}`} onClick={() => setExpenseMode("single")}>Single Expense</button><button type="button" className={`expense-mode-btn ${expenseMode === "group" ? "active" : ""}`} onClick={() => setExpenseMode("group")}>Group Expense</button></div>{expenseMode === "single" ? <><div className="modal-field"><label>Member</label><select className="modal-select" value={txnForm.memberId} onChange={(event) => setTxnForm((prev) => ({ ...prev, memberId: event.target.value }))}><option value="">Select a member...</option>{house.members.filter((item) => item.id !== me?.id).map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></div><div className="modal-field"><label>Description</label><input className="modal-input" value={txnForm.desc} onChange={(event) => setTxnForm((prev) => ({ ...prev, desc: event.target.value }))} /></div><div className="modal-field"><label>Amount</label><input className="modal-input" type="number" value={txnForm.amount} onChange={(event) => setTxnForm((prev) => ({ ...prev, amount: event.target.value }))} /></div><div className="direction-toggle"><button type="button" className={`dir-btn ${txnForm.direction === "you-get" ? "active" : ""}`} onClick={() => setTxnForm((prev) => ({ ...prev, direction: "you-get" }))}>You get</button><button type="button" className={`dir-btn ${txnForm.direction === "you-pay" ? "active" : ""}`} onClick={() => setTxnForm((prev) => ({ ...prev, direction: "you-pay" }))}>You pay</button></div>{txnForm.err && <div className="modal-err">{txnForm.err}</div>}</> : <><div className="modal-field"><label>Description</label><input className="modal-input" value={groupTxnForm.desc} onChange={(event) => setGroupTxnForm((prev) => ({ ...prev, desc: event.target.value }))} /></div><div className="modal-field"><label>Total amount</label><input className="modal-input" type="number" value={groupTxnForm.amount} onChange={(event) => setGroupTxnForm((prev) => ({ ...prev, amount: event.target.value }))} /></div><div className="modal-field"><label>Applies to</label><div className="member-check-list">{house.members.filter((item) => item.status === "ACTIVE").map((item) => <label className="member-check-row" key={item.id}><input type="checkbox" checked={groupTxnForm.memberIds.includes(item.id)} onChange={() => toggleGroupMember(item.id)} /><span>{item.id === me?.id ? `${item.name} (You)` : item.name}</span></label>)}</div></div><p className="split-preview">{groupSharePreview()}</p>{groupTxnForm.err && <div className="modal-err">{groupTxnForm.err}</div>}</>}</>}
-          <div className="modal-row" style={{ marginTop: 16 }}><button className="btn-outline" onClick={() => { setModal(null); setChoreToDelete(null); setExpenseMode("single"); }}>Cancel</button><button className={modal === "delete-chore" ? "btn-sm-red" : "btn-sm-green"} onClick={modal === "add-chore" ? addChore : modal === "add-txn" ? expenseMode === "group" ? addGroupTxn : addTxn : modal === "delete-chore" ? deleteChore : submitModal}>{modal === "add-txn" ? "Add" : modal === "delete-chore" ? "Delete" : "Save"}</button></div>
+          {modal !== "view-members" && <div className="modal-row" style={{ marginTop: 16 }}><button className="btn-outline" onClick={() => { setModal(null); setChoreToDelete(null); setMemberToRemove(null); setExpenseMode("single"); }}>Cancel</button><button className={modal === "delete-chore" || modal === "remove-member" || modal === "delete-account" ? "btn-sm-red" : "btn-sm-green"} onClick={modal === "add-chore" ? addChore : modal === "add-txn" ? expenseMode === "group" ? addGroupTxn : addTxn : modal === "delete-chore" ? deleteChore : modal === "remove-member" ? removeMember : modal === "delete-account" ? deleteAccount : submitModal}>{modal === "add-txn" ? "Add" : modal === "delete-chore" || modal === "delete-account" ? "Delete" : modal === "remove-member" ? memberToRemove?.id === me?.id ? "Leave" : "Remove" : "Save"}</button></div>}
+          {modal === "view-members" && <div className="modal-row" style={{ marginTop: 16 }}><button className="btn-outline" onClick={() => setModal(null)}>Close</button></div>}
         </div>
       </div>
     );
