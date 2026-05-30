@@ -21,3 +21,12 @@ export async function PATCH(request: Request, { params }: { params: { houseId: s
     return ok(houseResponse(house));
   });
 }
+
+export async function DELETE(_request: Request, { params }: { params: { houseId: string } }) {
+  return route(async () => {
+    const user = await getCurrentUser();
+    await requireAdmin(user.id, params.houseId);
+    await prisma.house.delete({ where: { id: params.houseId } });
+    return ok({ deleted: true });
+  });
+}
