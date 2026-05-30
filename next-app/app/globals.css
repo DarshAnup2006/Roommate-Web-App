@@ -827,6 +827,44 @@ button {
   border-radius: var(--radius-md);
 }
 
+.expense-mode-tabs {
+  display: flex;
+  overflow: hidden;
+  margin-bottom: 16px;
+  border: 0.5px solid var(--border-secondary);
+  border-radius: var(--radius-md);
+}
+
+.expense-mode-btn {
+  flex: 1;
+  padding: 9px 6px;
+  border: 0;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.expense-mode-btn.active {
+  background: var(--green);
+  color: var(--green-light);
+}
+
+.member-multi-select {
+  min-height: 132px;
+}
+
+.member-multi-select option {
+  padding: 8px;
+}
+
+.split-preview {
+  margin-top: -4px;
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
 .dir-btn {
   flex: 1;
   padding: 9px 6px;
