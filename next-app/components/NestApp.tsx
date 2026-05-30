@@ -78,13 +78,14 @@ export default function NestApp() {
   const [choreWeek, setChoreWeek] = useState(1);
   const [weekPage, setWeekPage] = useState(0);
   const [selectedMember, setSelectedMember] = useState<string | null>(null);
-  const [modal, setModal] = useState<null | "create-house" | "add-member" | "view-members" | "set-weeks" | "add-chore" | "add-txn">(null);
+  const [modal, setModal] = useState<null | "create-house" | "add-member" | "view-members" | "set-weeks" | "add-chore" | "add-txn" | "delete-chore">(null);
   const [modalInput, setModalInput] = useState("");
   const [newChoreName, setNewChoreName] = useState("");
   const [newChoreDifficulty, setNewChoreDifficulty] = useState("");
   const [txnForm, setTxnForm] = useState({ memberId: "", desc: "", amount: "", direction: "you-get", err: "" });
   const [pdfName, setPdfName] = useState<string | null>(null);
   const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
+  const [choreToDelete, setChoreToDelete] = useState<Chore | null>(null);
 
   const house = houses.find((item) => item.id === activeHouse) || houses[0] || null;
   const me = house?.members.find((member) => member.userId === currentUser?.id);
@@ -267,6 +268,14 @@ export default function NestApp() {
     await loadHouseData(house.id);
   }
 
+  async function deleteChore() {
+    if (!house || !choreToDelete) return;
+    await api(`/api/chores/${choreToDelete.id}`, { method: "DELETE" });
+    setModal(null);
+    setChoreToDelete(null);
+    await loadHouseData(house.id);
+  }
+
   async function addTxn() {
     if (!house || !me) return;
     const member = house.members.find((item) => item.id === txnForm.memberId);
@@ -359,7 +368,7 @@ export default function NestApp() {
     return (
       <>
         <div className="chore-controls">
-          <button className="set-weeks-btn" onClick={() => { setModalInput(String(totalWeeks)); setModal("set-weeks"); }}>Set number of weeks <span>{totalWeeks} weeks</span></button>
+          <button className="set-weeks-btn" onClick={() => { setModalInput(String(totalWeeks)); setModal("set-weeks"); }}><span>No. of weeks: {totalWeeks}</span><span className="button-cue">›</span></button>
           <button className="add-chore-bar" onClick={() => setModal("add-chore")}>Add a chore +</button>
         </div>
         <div className="week-nav">
@@ -377,6 +386,7 @@ export default function NestApp() {
               <div className="chore-header">
                 <button className={`chk ${done ? "done" : ""}`} disabled={!mine} onClick={() => completeChore(chore, done)}>{done ? "✓" : ""}</button>
                 <span className={`chore-name ${done ? "done" : ""}`}>{chore.name}</span>
+                <button className="delete-chore-btn" aria-label={`Delete ${chore.name}`} onClick={() => { setChoreToDelete(chore); setModal("delete-chore"); }}>Delete</button>
               </div>
               <div className="chore-assignee">
                 <div className="assignee-av" style={avatarStyle(Math.max(0, house?.members.findIndex((item) => item.id === memberId) || 0))}>{initials(member?.name || "?")}</div>
@@ -410,7 +420,7 @@ export default function NestApp() {
     const others = house.members.filter((member) => member.status === "ACTIVE" && member.id !== me.id);
     return (
       <div className="card">
-        <div className="exp-header"><div className="card-title" style={{ marginBottom: 0 }}>Split Expenses</div><button className="add-txn-btn" onClick={() => setModal("add-txn")}>+ Add Transaction</button></div>
+        <div className="exp-header"><div className="card-title" style={{ marginBottom: 0 }}>Expenses</div><button className="add-txn-btn" onClick={() => setModal("add-txn")}>Add Transaction +</button></div>
         {others.length === 0 && <p style={{ fontSize: 13, color: "var(--text-secondary)" }}>No other members yet. Add a registered user from the House tab first.</p>}
         {others.map((member, index) => {
           const net = netBal(me.id, member.id);
@@ -438,18 +448,26 @@ export default function NestApp() {
       link.click();
       URL.revokeObjectURL(url);
     }
-    return <div className="agreement-view"><div className="card"><div className="card-title">Housing Agreement</div><button className="btn-green" style={{ marginBottom: 12 }} onClick={downloadTemplate}>Download template</button><label className="upload-zone"><div style={{ fontSize: 24, marginBottom: 6 }}>📄</div><div style={{ fontSize: 13, color: "var(--text-secondary)" }}>{pdfName || "Tap to upload signed agreement (PDF)"}</div><input type="file" accept=".pdf" hidden onChange={(event) => setPdfName(event.target.files?.[0]?.name || null)} /></label></div><div className="card"><div className="sec-label">{pdfName ? `Preview - ${pdfName}` : "Template preview"}</div><div className="pdf-preview">{AGREEMENT_TEMPLATE}</div></div></div>;
+    return <div className="agreement-view"><div className="card"><div className="card-title">Housing Agreement</div><button className="btn-green" style={{ marginBottom: 12 }} onClick={downloadTemplate}>Download template</button><label className="upload-zone"><div className="upload-file-mark">PDF</div><div style={{ fontSize: 13, color: "var(--text-secondary)" }}>{pdfName || "Tap to upload signed agreement (PDF)"}</div><input type="file" accept=".pdf" hidden onChange={(event) => setPdfName(event.target.files?.[0]?.name || null)} /></label></div><div className="card"><div className="sec-label">{pdfName ? `Preview - ${pdfName}` : "Template preview"}</div><div className="pdf-preview">{AGREEMENT_TEMPLATE}</div></div></div>;
   }
 
   function renderHouse() {
     return (
       <>
+        <div className="house-page-head">
+          <div>
+            <div className="card-title" style={{ marginBottom: 4 }}>Houses</div>
+            <p className="house-page-sub">Choose a house, manage members, or create a new shared space.</p>
+          </div>
+          <button className="create-house-btn" onClick={() => setModal("create-house")}>Create House +</button>
+        </div>
         {inviteMsg && <div className="card"><p style={{ color: "var(--green)", fontSize: 13 }}>{inviteMsg}</p></div>}
-        {invites.length > 0 && <div className="sec-label">Invites</div>}
-        {invites.map((invite) => <div className="house-card" key={invite.id}><div><div className="house-nm">{invite.houseName}</div><div className="house-sub">Invited as {invite.email}</div></div><div style={{ display: "flex", gap: 8 }}><button className="btn-outline" onClick={() => handleInvite(invite.id, "decline")}>Decline</button><button className="btn-sm-green" onClick={() => handleInvite(invite.id, "accept")}>Accept</button></div></div>)}
-        <div className="sec-label" style={{ marginTop: invites.length ? 16 : 0 }}>Your Houses</div>
-        <button className="create-house-btn" onClick={() => setModal("create-house")}>+ Create a new house</button>
-        {houses.map((item) => <div className={`house-card ${item.id === activeHouse ? "sel" : ""}`} key={item.id}><button style={{ flex: 1, textAlign: "left", background: "none", border: 0 }} onClick={() => { setActiveHouse(item.id); void loadHouseData(item.id); }}><div className="house-nm">{item.name}{item.id === activeHouse ? " ✓" : ""}</div><div className="house-sub">{item.members.length} members</div></button><button className="dots-btn" onClick={() => { setActiveHouse(item.id); setModal("add-member"); }}>⋯</button></div>)}
+        {invites.length > 0 && <div className="house-section"><div className="sec-label">Invites</div>{invites.map((invite) => <div className="house-card invite-card" key={invite.id}><div><div className="house-nm">{invite.houseName}</div><div className="house-sub">Invited as {invite.email}</div></div><div className="invite-actions"><button className="btn-outline" onClick={() => handleInvite(invite.id, "decline")}>Decline</button><button className="btn-sm-green" onClick={() => handleInvite(invite.id, "accept")}>Accept</button></div></div>)}</div>}
+        <div className="house-section">
+          <div className="sec-label">Your Houses</div>
+          {houses.length === 0 && <div className="card"><p style={{ fontSize: 13, color: "var(--text-secondary)" }}>No houses yet. Create one to get started.</p></div>}
+          {houses.map((item) => <div className={`house-card house-list-card ${item.id === activeHouse ? "sel" : ""}`} key={item.id}><button className="house-select-btn" onClick={() => { setActiveHouse(item.id); void loadHouseData(item.id); }}><div className="house-avatar">{initials(item.name)}</div><div><div className="house-nm">{item.name}</div><div className="house-sub">{item.members.length} member{item.members.length === 1 ? "" : "s"}{item.id === activeHouse ? " · Active" : ""}</div></div></button><button className="member-action-btn" onClick={() => { setActiveHouse(item.id); setModal("add-member"); }}>Add member</button></div>)}
+        </div>
       </>
     );
   }
@@ -469,8 +487,9 @@ export default function NestApp() {
           {modal === "add-member" && house && <><div className="modal-title">Add member to {house.name}</div><input className="modal-input" value={modalInput} onChange={(event) => setModalInput(event.target.value)} placeholder="Registered user email" /><p style={{ fontSize: 12, color: "var(--text-secondary)", margin: "12px 0" }}>They will see this invite when they sign in with that email.</p></>}
           {modal === "set-weeks" && <><div className="modal-title">Set number of weeks</div><input className="modal-input" type="number" min={1} max={52} value={modalInput} onChange={(event) => setModalInput(event.target.value)} /></>}
           {modal === "add-chore" && <><div className="modal-title">Add a chore</div><div className="modal-field"><label>Chore name</label><input className="modal-input" value={newChoreName} onChange={(event) => setNewChoreName(event.target.value)} /></div><div className="modal-field"><label>Difficulty</label><input className="modal-input" type="number" min={1} max={5} value={newChoreDifficulty} onChange={(event) => setNewChoreDifficulty(event.target.value)} /></div></>}
+          {modal === "delete-chore" && <><div className="modal-title">Delete chore?</div><p style={{ fontSize: 13, color: "var(--text-secondary)", marginBottom: 12 }}>{choreToDelete ? `"${choreToDelete.name}" will be permanently removed.` : "This chore will be permanently removed."}</p></>}
           {modal === "add-txn" && house && <><div className="modal-title">Add Transaction</div><div className="modal-field"><label>Member</label><select className="modal-select" value={txnForm.memberId} onChange={(event) => setTxnForm((prev) => ({ ...prev, memberId: event.target.value }))}><option value="">Select a member...</option>{house.members.filter((item) => item.id !== me?.id).map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></div><div className="modal-field"><label>Description</label><input className="modal-input" value={txnForm.desc} onChange={(event) => setTxnForm((prev) => ({ ...prev, desc: event.target.value }))} /></div><div className="modal-field"><label>Amount</label><input className="modal-input" type="number" value={txnForm.amount} onChange={(event) => setTxnForm((prev) => ({ ...prev, amount: event.target.value }))} /></div><div className="direction-toggle"><button type="button" className={`dir-btn ${txnForm.direction === "you-get" ? "active" : ""}`} onClick={() => setTxnForm((prev) => ({ ...prev, direction: "you-get" }))}>You get</button><button type="button" className={`dir-btn ${txnForm.direction === "you-pay" ? "active" : ""}`} onClick={() => setTxnForm((prev) => ({ ...prev, direction: "you-pay" }))}>You pay</button></div>{txnForm.err && <div className="modal-err">{txnForm.err}</div>}</>}
-          <div className="modal-row" style={{ marginTop: 16 }}><button className="btn-outline" onClick={() => setModal(null)}>Cancel</button><button className="btn-sm-green" onClick={modal === "add-chore" ? addChore : modal === "add-txn" ? addTxn : submitModal}>{modal === "add-txn" ? "Add" : "Save"}</button></div>
+          <div className="modal-row" style={{ marginTop: 16 }}><button className="btn-outline" onClick={() => { setModal(null); setChoreToDelete(null); }}>Cancel</button><button className={modal === "delete-chore" ? "btn-sm-red" : "btn-sm-green"} onClick={modal === "add-chore" ? addChore : modal === "add-txn" ? addTxn : modal === "delete-chore" ? deleteChore : submitModal}>{modal === "add-txn" ? "Add" : modal === "delete-chore" ? "Delete" : "Save"}</button></div>
         </div>
       </div>
     );
