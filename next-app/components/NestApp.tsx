@@ -76,12 +76,17 @@ async function api<T>(path: string, options: RequestInit = {}): Promise<T> {
   return data;
 }
 
+function isValidEmail(email: string) {
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
+}
+
 export default function NestApp() {
   const [page, setPage] = useState<"login" | "app">("login");
   const [authTab, setAuthTab] = useState<AuthTab>("login");
   const [currentUser, setCurrentUser] = useState<User | null>(null);
   const [loginErr, setLoginErr] = useState("");
   const [appErr, setAppErr] = useState("");
+  const [modalErr, setModalErr] = useState("");
   const [inviteMsg, setInviteMsg] = useState("");
   const [loading, setLoading] = useState(true);
   const [authLoading, setAuthLoading] = useState(false);
@@ -254,11 +259,16 @@ export default function NestApp() {
   async function submitModal() {
     if (!modal) return;
     try {
+      setModalErr("");
       if (modal === "create-house" && modalInput.trim()) {
         await api("/api/houses", { method: "POST", body: JSON.stringify({ name: modalInput.trim() }) });
         setTabState("chores");
       }
       if (modal === "add-member" && house && modalInput.trim()) {
+        if (!isValidEmail(modalInput.trim())) {
+          setModalErr("Please enter a valid email address.");
+          return;
+        }
         const result = await api<{ message: string }>(`/api/houses/${house.id}/members`, {
           method: "POST",
           body: JSON.stringify({ email: modalInput.trim() }),
@@ -275,7 +285,8 @@ export default function NestApp() {
       setModalInput("");
       await loadApp();
     } catch (error) {
-      setAppErr(error instanceof Error ? error.message : "Action failed");
+      if (modal === "add-member") setModalErr(error instanceof Error ? error.message : "Action failed");
+      else setAppErr(error instanceof Error ? error.message : "Action failed");
     }
   }
 
@@ -599,6 +610,12 @@ export default function NestApp() {
     if (!house || !me) return null;
     const admin = me.role === "ADMIN";
     const creator = currentUser?.id === house.creatorId;
+    const sortedMembers = [...house.members].sort((first, second) => {
+      const rank = (member: Member) => (member.isCreator ? 0 : member.role === "ADMIN" ? 1 : 2);
+      const rankDiff = rank(first) - rank(second);
+      if (rankDiff !== 0) return rankDiff;
+      return first.name.localeCompare(second.name);
+    });
     return (
       <>
         <div className="modal-title">Members</div>
@@ -606,7 +623,7 @@ export default function NestApp() {
         {admin && <div className="rename-row"><input className="modal-input" value={modalInput} onChange={(event) => setModalInput(event.target.value)} /><button className="btn-sm-green" onClick={renameHouse}>Rename</button></div>}
         {admin && <button className="add-member-full-btn" onClick={() => { setModalInput(""); setModal("add-member"); }}>Add member</button>}
         <div className="member-list">
-          {house.members.map((member) => {
+          {sortedMembers.map((member) => {
             const self = member.id === me.id;
             const canRemove = self || (admin && !member.isCreator);
             const canMakeAdmin = admin && member.role !== "ADMIN";
@@ -645,7 +662,7 @@ export default function NestApp() {
       <div className="modal-bg">
         <div className="modal">
           {modal === "create-house" && <><div className="modal-title">New house</div><input className="modal-input" value={modalInput} onChange={(event) => setModalInput(event.target.value)} placeholder="e.g. Maple Street House" /></>}
-          {modal === "add-member" && house && <><div className="modal-title">Add member to {house.name}</div><input className="modal-input" value={modalInput} onChange={(event) => setModalInput(event.target.value)} placeholder="Registered user email" /><p style={{ fontSize: 12, color: "var(--text-secondary)", margin: "12px 0" }}>They will see this invite when they sign in with that email.</p></>}
+          {modal === "add-member" && house && <><div className="modal-title">Add member to {house.name}</div><input className="modal-input" value={modalInput} onChange={(event) => { setModalErr(""); setModalInput(event.target.value); }} placeholder="Registered user email" /><p style={{ fontSize: 12, color: "var(--text-secondary)", margin: "12px 0" }}>They will see this invite when they sign in with that email.</p>{modalErr && <div className="modal-err">{modalErr}</div>}</>}
           {modal === "view-members" && renderMembersView()}
           {modal === "remove-member" && memberToRemove && <><div className="modal-title">{memberToRemove.id === me?.id ? "Leave house?" : "Remove member?"}</div><p style={{ fontSize: 13, color: "var(--text-secondary)", marginBottom: 12 }}>{memberToRemove.id === me?.id && house?.members.length === 1 ? "You are the last member. Leaving will permanently delete this house." : memberToRemove.id === me?.id ? "You will leave this house. If you are the last admin, make another member an admin first." : `${memberToRemove.name} will be removed from this house.`}</p></>}
           {modal === "delete-account" && <><div className="modal-title">Delete account?</div><p style={{ fontSize: 13, color: "var(--text-secondary)", marginBottom: 12 }}>This change will be permanent. Are you sure you want to delete your account?</p></>}
