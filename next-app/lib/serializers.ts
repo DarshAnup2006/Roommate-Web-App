@@ -13,12 +13,15 @@ export function houseResponse(house: House & { members: (HouseMember & { user: U
   return {
     id: house.id,
     name: house.name,
+    creatorId: house.creatorId,
     members: house.members.map((member) => ({
       id: member.id,
       userId: member.userId,
       name: member.user.name,
       email: member.user.email,
       status: member.status,
+      role: member.role,
+      isCreator: member.userId === house.creatorId,
     })),
   };
 }

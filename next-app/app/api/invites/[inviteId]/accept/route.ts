@@ -13,8 +13,8 @@ export async function POST(_request: Request, { params }: { params: { inviteId: 
     await prisma.$transaction([
       prisma.houseMember.upsert({
         where: { userId_houseId: { userId: user.id, houseId: invite.houseId } },
-        update: { status: "ACTIVE" },
-        create: { userId: user.id, houseId: invite.houseId, status: "ACTIVE" },
+        update: { status: "ACTIVE", role: "MEMBER" },
+        create: { userId: user.id, houseId: invite.houseId, status: "ACTIVE", role: "MEMBER" },
       }),
       prisma.houseInvite.update({ where: { id: invite.id }, data: { accepted: true } }),
     ]);

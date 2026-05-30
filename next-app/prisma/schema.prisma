@@ -17,6 +17,7 @@ model User {
   updatedAt    DateTime @updatedAt
 
   memberships  HouseMember[]
+  createdHouses House[] @relation("HouseCreator")
   completions  ChoreCompletion[]
   fromTxns     Transaction[] @relation("FromUser")
   toTxns       Transaction[] @relation("ToUser")
@@ -28,6 +29,8 @@ model House {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
+  creatorId String
+  creator   User @relation("HouseCreator", fields: [creatorId], references: [id], onDelete: Cascade)
   members  HouseMember[]
   invites  HouseInvite[]
   chores   Chore[]
@@ -37,6 +40,7 @@ model House {
 model HouseMember {
   id        String   @id @default(cuid())
   status    String   @default("ACTIVE")
+  role      String   @default("MEMBER")
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
