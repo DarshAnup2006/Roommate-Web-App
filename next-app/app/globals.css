@@ -876,6 +876,19 @@ button {
   gap: 10px;
 }
 
+.money-input-wrap {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  gap: 8px;
+}
+
+.money-input-wrap span {
+  color: var(--text-primary);
+  font-size: 15px;
+  font-weight: 500;
+}
+
 .member-house-title {
   margin-top: -10px;
   margin-bottom: 14px;
