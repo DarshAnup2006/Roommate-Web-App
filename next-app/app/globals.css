@@ -998,7 +998,8 @@ button {
 .member-check-list {
   display: flex;
   flex-direction: column;
-  overflow: hidden;
+  max-height: min(260px, 32dvh);
+  overflow-y: auto;
   border: 0.5px solid var(--border-secondary);
   border-radius: var(--radius-md);
   background: var(--bg-primary);
