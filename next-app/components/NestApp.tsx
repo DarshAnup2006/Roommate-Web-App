@@ -205,16 +205,22 @@ export default function NestApp() {
 
   useEffect(() => {
     if (page !== "login" || !googleClientId) return;
-    if (document.getElementById("google-identity-services")) {
+    const existingScript = document.getElementById("google-identity-services");
+    if (window.google) {
       setGoogleReady(true);
       return;
+    }
+    if (existingScript) {
+      const handleLoad = () => setGoogleReady(Boolean(window.google));
+      existingScript.addEventListener("load", handleLoad, { once: true });
+      return () => existingScript.removeEventListener("load", handleLoad);
     }
     const script = document.createElement("script");
     script.id = "google-identity-services";
     script.src = "https://accounts.google.com/gsi/client";
     script.async = true;
     script.defer = true;
-    script.onload = () => setGoogleReady(true);
+    script.onload = () => setGoogleReady(Boolean(window.google));
     document.body.appendChild(script);
   }, [googleClientId, page]);
 
