@@ -241,9 +241,6 @@ button {
   display: flex;
   justify-content: center;
   align-items: center;
-  color: var(--text-secondary);
-  font-size: 12px;
-  text-align: center;
 }
 
 .google-signin-slot iframe {
