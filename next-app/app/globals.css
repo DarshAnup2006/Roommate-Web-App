@@ -218,6 +218,35 @@ button {
   text-align: center;
 }
 
+.auth-divider {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 16px 0;
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+.auth-divider::before,
+.auth-divider::after {
+  content: "";
+  flex: 1;
+  height: 0.5px;
+  background: var(--border-tertiary);
+}
+
+.google-signin-slot {
+  min-height: 44px;
+  display: flex;
+  justify-content: center;
+}
+
+.google-config-note {
+  color: var(--text-secondary);
+  font-size: 12px;
+  text-align: center;
+}
+
 .topbar {
   display: flex;
   align-items: center;
