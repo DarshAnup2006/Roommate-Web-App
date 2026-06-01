@@ -104,6 +104,7 @@ export default function NestApp() {
   const [loading, setLoading] = useState(true);
   const [authLoading, setAuthLoading] = useState(false);
   const [googleReady, setGoogleReady] = useState(false);
+  const [googleLoadFailed, setGoogleLoadFailed] = useState(false);
   const [tab, setTabState] = useState<Tab>("house");
   const [houses, setHouses] = useState<House[]>([]);
   const [activeHouse, setActiveHouse] = useState<string | null>(null);
@@ -205,15 +206,35 @@ export default function NestApp() {
 
   useEffect(() => {
     if (page !== "login" || !googleClientId) return;
+    setGoogleLoadFailed(false);
     const existingScript = document.getElementById("google-identity-services");
     if (window.google) {
       setGoogleReady(true);
       return;
     }
+
+    let attempts = 0;
+    const pollForGoogle = window.setInterval(() => {
+      attempts += 1;
+      if (window.google) {
+        setGoogleReady(true);
+        window.clearInterval(pollForGoogle);
+      } else if (attempts >= 60) {
+        setGoogleLoadFailed(true);
+        window.clearInterval(pollForGoogle);
+      }
+    }, 100);
+
     if (existingScript) {
       const handleLoad = () => setGoogleReady(Boolean(window.google));
+      const handleError = () => setGoogleLoadFailed(true);
       existingScript.addEventListener("load", handleLoad, { once: true });
-      return () => existingScript.removeEventListener("load", handleLoad);
+      existingScript.addEventListener("error", handleError, { once: true });
+      return () => {
+        window.clearInterval(pollForGoogle);
+        existingScript.removeEventListener("load", handleLoad);
+        existingScript.removeEventListener("error", handleError);
+      };
     }
     const script = document.createElement("script");
     script.id = "google-identity-services";
@@ -221,7 +242,9 @@ export default function NestApp() {
     script.async = true;
     script.defer = true;
     script.onload = () => setGoogleReady(Boolean(window.google));
+    script.onerror = () => setGoogleLoadFailed(true);
     document.body.appendChild(script);
+    return () => window.clearInterval(pollForGoogle);
   }, [googleClientId, page]);
 
   useEffect(() => {
@@ -229,17 +252,22 @@ export default function NestApp() {
     const parent = document.getElementById("google-signin-button");
     if (!parent) return;
     parent.innerHTML = "";
-    window.google.accounts.id.initialize({
-      client_id: googleClientId,
-      callback: (response) => void loginWithGoogle(response.credential || ""),
-    });
-    window.google.accounts.id.renderButton(parent, {
-      theme: "outline",
-      size: "large",
-      width: 324,
-      text: "continue_with",
-      shape: "rectangular",
-    });
+    try {
+      window.google.accounts.id.initialize({
+        client_id: googleClientId,
+        callback: (response) => void loginWithGoogle(response.credential || ""),
+      });
+      window.google.accounts.id.renderButton(parent, {
+        theme: "outline",
+        size: "large",
+        width: 324,
+        text: "continue_with",
+        shape: "rectangular",
+      });
+      setGoogleLoadFailed(false);
+    } catch {
+      setGoogleLoadFailed(true);
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [googleClientId, googleReady, page]);
 
@@ -542,7 +570,14 @@ export default function NestApp() {
             {loginErr && <div className="err">{loginErr}</div>}
             <button className="btn-green" disabled={authLoading}>{authLoading ? "Working..." : authTab === "login" ? "Log In" : "Create Account"}</button>
             <div className="auth-divider"><span>or</span></div>
-            {googleClientId ? <div id="google-signin-button" className="google-signin-slot" /> : <p className="google-config-note">Google Sign-In needs a client ID.</p>}
+            {googleClientId ? (
+              <div id="google-signin-button" className="google-signin-slot">
+                {!googleReady && !googleLoadFailed ? <span>Loading Google Sign-In...</span> : null}
+                {googleLoadFailed ? <span>Google Sign-In could not load. Refresh the page or check browser blockers.</span> : null}
+              </div>
+            ) : (
+              <p className="google-config-note">Google Sign-In needs a client ID.</p>
+            )}
           </form>
         </div>
       </div>
