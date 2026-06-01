@@ -1159,14 +1159,24 @@ button {
   body {
     align-items: stretch;
     padding: 0;
-    overflow: hidden;
+    overflow: auto;
   }
 
   .app-root,
   .shell,
   .login-wrap {
-    height: 100dvh;
+    min-height: 100dvh;
     min-height: 0;
+  }
+
+  .shell {
+    height: 100dvh;
+  }
+
+  .login-wrap {
+    min-height: 100dvh;
+    height: auto;
+    overflow-y: auto;
   }
 
   .shell,
@@ -1226,5 +1236,20 @@ button {
 
   .modal-row {
     flex-direction: column-reverse;
+  }
+}
+
+@media (max-width: 520px) and (max-height: 560px) {
+  .modal-bg,
+  .modal-bg-center {
+    align-items: flex-start;
+    overflow-y: auto;
+    padding-top: 12px;
+    padding-bottom: 12px;
+  }
+
+  .modal,
+  .logout-modal {
+    max-height: none;
   }
 }
