@@ -22,6 +22,19 @@ type Txn = {
 type Invite = { id: string; houseId: string; houseName: string; email: string; expiresAt: string };
 type User = { id: string; name: string; email: string };
 
+declare global {
+  interface Window {
+    google?: {
+      accounts: {
+        id: {
+          initialize: (config: { client_id: string; callback: (response: { credential?: string }) => void }) => void;
+          renderButton: (parent: HTMLElement, options: Record<string, string | number | boolean>) => void;
+        };
+      };
+    };
+  }
+}
+
 const colors = [
   { bg: "#3B6D11", fg: "#EAF3DE" },
   { bg: "#993C1D", fg: "#FAECE7" },
@@ -90,6 +103,7 @@ export default function NestApp() {
   const [inviteMsg, setInviteMsg] = useState("");
   const [loading, setLoading] = useState(true);
   const [authLoading, setAuthLoading] = useState(false);
+  const [googleReady, setGoogleReady] = useState(false);
   const [tab, setTabState] = useState<Tab>("house");
   const [houses, setHouses] = useState<House[]>([]);
   const [activeHouse, setActiveHouse] = useState<string | null>(null);
@@ -115,6 +129,7 @@ export default function NestApp() {
 
   const house = houses.find((item) => item.id === activeHouse) || houses[0] || null;
   const me = house?.members.find((member) => member.userId === currentUser?.id);
+  const googleClientId = process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID || "";
 
   function setTab(next: Tab) {
     setTabState(next);
@@ -189,6 +204,40 @@ export default function NestApp() {
   }, []);
 
   useEffect(() => {
+    if (page !== "login" || !googleClientId) return;
+    if (document.getElementById("google-identity-services")) {
+      setGoogleReady(true);
+      return;
+    }
+    const script = document.createElement("script");
+    script.id = "google-identity-services";
+    script.src = "https://accounts.google.com/gsi/client";
+    script.async = true;
+    script.defer = true;
+    script.onload = () => setGoogleReady(true);
+    document.body.appendChild(script);
+  }, [googleClientId, page]);
+
+  useEffect(() => {
+    if (page !== "login" || !googleReady || !googleClientId || !window.google) return;
+    const parent = document.getElementById("google-signin-button");
+    if (!parent) return;
+    parent.innerHTML = "";
+    window.google.accounts.id.initialize({
+      client_id: googleClientId,
+      callback: (response) => void loginWithGoogle(response.credential || ""),
+    });
+    window.google.accounts.id.renderButton(parent, {
+      theme: "outline",
+      size: "large",
+      width: 324,
+      text: authTab === "signup" ? "signup_with" : "signin_with",
+      shape: "rectangular",
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [authTab, googleClientId, googleReady, page]);
+
+  useEffect(() => {
     if (page === "app" && currentUser) void loadApp();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [page, currentUser]);
@@ -231,6 +280,26 @@ export default function NestApp() {
       setPage("app");
     } catch (error) {
       setLoginErr(error instanceof Error ? error.message : "Authentication failed");
+    } finally {
+      setAuthLoading(false);
+    }
+  }
+
+  async function loginWithGoogle(credential: string) {
+    setAuthLoading(true);
+    setLoginErr("");
+    try {
+      if (!credential) throw new Error("Google Sign-In did not return a credential");
+      const result = await api<{ user: User }>("/api/auth/google", {
+        method: "POST",
+        body: JSON.stringify({ credential }),
+      });
+      setCurrentUser(result.user);
+      setInviteMsg("");
+      setTabState("house");
+      setPage("app");
+    } catch (error) {
+      setLoginErr(error instanceof Error ? error.message : "Google Sign-In failed");
     } finally {
       setAuthLoading(false);
     }
@@ -466,6 +535,8 @@ export default function NestApp() {
             {authTab === "signup" && <div className="field"><label>Confirm password</label><input name="confirm" type="password" placeholder="••••••••" /></div>}
             {loginErr && <div className="err">{loginErr}</div>}
             <button className="btn-green" disabled={authLoading}>{authLoading ? "Working..." : authTab === "login" ? "Log In" : "Create Account"}</button>
+            <div className="auth-divider"><span>or</span></div>
+            {googleClientId ? <div id="google-signin-button" className="google-signin-slot" /> : <p className="google-config-note">Google Sign-In needs a client ID.</p>}
           </form>
         </div>
       </div>

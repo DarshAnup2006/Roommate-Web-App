@@ -16,6 +16,7 @@
     "@prisma/adapter-pg": "^6.19.3",
     "@prisma/client": "^6.19.3",
     "bcryptjs": "^2.4.3",
+    "google-auth-library": "^10.6.2",
     "next": "^14.2.16",
     "pg": "^8.21.0",
     "react": "^18.3.1",
