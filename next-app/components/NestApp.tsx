@@ -231,11 +231,11 @@ export default function NestApp() {
       theme: "outline",
       size: "large",
       width: 324,
-      text: authTab === "signup" ? "signup_with" : "signin_with",
+      text: "continue_with",
       shape: "rectangular",
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [authTab, googleClientId, googleReady, page]);
+  }, [googleClientId, googleReady, page]);
 
   useEffect(() => {
     if (page === "app" && currentUser) void loadApp();
