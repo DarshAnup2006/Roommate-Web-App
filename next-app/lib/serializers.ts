@@ -62,5 +62,6 @@ export function transactionResponse(txn: Transaction & { fromUser: User; toUser:
     description: txn.description,
     date: txn.date.toISOString().slice(0, 10),
     paid: txn.paid,
+    paidConfirmationRequested: txn.paidConfirmationRequested,
   };
 }

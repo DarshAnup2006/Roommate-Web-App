@@ -18,6 +18,7 @@ type Txn = {
   desc: string;
   date: string;
   paid: boolean;
+  paidConfirmationRequested: boolean;
 };
 type Invite = { id: string; houseId: string; houseName: string; email: string; expiresAt: string };
 type User = { id: string; name: string; email: string };
@@ -170,6 +171,7 @@ export default function NestApp() {
           desc: txn.description || "",
           date: txn.date || today(),
           paid: Boolean(txn.paid),
+          paidConfirmationRequested: Boolean(txn.paidConfirmationRequested),
         };
       }),
     }));
@@ -657,7 +659,8 @@ export default function NestApp() {
   }
 
   function TxnRow({ txn, member }: { txn: Txn; member: Member }) {
-    return <div className="txn-row"><div><div className="txn-desc">{txn.desc}</div><div className="txn-meta">{txn.date} · {txn.from === me?.id ? `You → ${member.name}` : `${member.name} → You`}</div></div><div style={{ display: "flex", gap: 8, alignItems: "center" }}><span>${txn.amount.toFixed(2)}</span>{txn.paid ? <span className="paid-badge">Paid</span> : <button className="mark-paid-btn" onClick={async () => { await api(`/api/transactions/${txn.id}/paid`, { method: "PATCH" }); if (house) await loadHouseData(house.id); }}>Mark paid</button>}</div></div>;
+    const currentUserIsReceiver = txn.to === me?.id;
+    return <div className="txn-row"><div><div className="txn-desc">{txn.desc}</div><div className="txn-meta">{txn.date} · {txn.from === me?.id ? `You → ${member.name}` : `${member.name} → You`}</div></div><div className="txn-actions"><span>${txn.amount.toFixed(2)}</span>{txn.paid ? <span className="paid-badge">Paid</span> : txn.paidConfirmationRequested && !currentUserIsReceiver ? <span className="pending-paid-badge">Pending confirmation</span> : <button className="mark-paid-btn" onClick={async () => { await api(`/api/transactions/${txn.id}/paid`, { method: "PATCH" }); if (house) await loadHouseData(house.id); }}>{txn.paidConfirmationRequested && currentUserIsReceiver ? "Confirm paid" : "Mark paid"}</button>}</div></div>;
   }
 
   function renderAgreement() {

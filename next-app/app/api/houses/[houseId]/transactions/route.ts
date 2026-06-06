@@ -37,7 +37,7 @@ export async function POST(request: Request, { params }: { params: { houseId: st
     await ensureMember(fromUserId, params.houseId);
     await ensureMember(toUserId, params.houseId);
     const txn = await prisma.transaction.create({
-      data: { houseId: params.houseId, fromUserId, toUserId, amount, description, date, paid: false },
+      data: { houseId: params.houseId, fromUserId, toUserId, amount, description, date, paid: false, paidConfirmationRequested: false },
       include: includeUsers,
     });
     return ok(transactionResponse(txn));

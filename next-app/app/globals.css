@@ -644,7 +644,8 @@ button {
 }
 
 .chip-bal,
-.paid-badge {
+.paid-badge,
+.pending-paid-badge {
   padding: 4px 10px;
   border-radius: 12px;
   font-size: 12px;
@@ -660,6 +661,19 @@ button {
 .paid-badge {
   background: #eaf3de;
   color: var(--green);
+}
+
+.pending-paid-badge {
+  background: var(--bg-secondary);
+  color: var(--text-secondary);
+}
+
+.txn-actions {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  justify-content: flex-end;
+  text-align: right;
 }
 
 .chip-zero {
