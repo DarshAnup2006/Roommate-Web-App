@@ -698,6 +698,14 @@ button {
   font-size: 11px;
 }
 
+.delete-txn-btn {
+  padding: 4px 0;
+  border: 0;
+  background: transparent;
+  color: var(--text-danger);
+  font-size: 11px;
+}
+
 .agreement-view {
   display: flex;
   flex-direction: column;

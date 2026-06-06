@@ -15,7 +15,10 @@ export async function GET(_request: Request, { params }: { params: { houseId: st
     const user = await getCurrentUser();
     await ensureMember(user.id, params.houseId);
     const txns = await prisma.transaction.findMany({
-      where: { houseId: params.houseId },
+      where: {
+        houseId: params.houseId,
+        hiddenBy: { none: { userId: user.id } },
+      },
       include: includeUsers,
       orderBy: { createdAt: "desc" },
     });

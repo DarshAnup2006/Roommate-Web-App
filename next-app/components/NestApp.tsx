@@ -660,7 +660,12 @@ export default function NestApp() {
 
   function TxnRow({ txn, member }: { txn: Txn; member: Member }) {
     const currentUserIsReceiver = txn.to === me?.id;
-    return <div className="txn-row"><div><div className="txn-desc">{txn.desc}</div><div className="txn-meta">{txn.date} · {txn.from === me?.id ? `You → ${member.name}` : `${member.name} → You`}</div></div><div className="txn-actions"><span>${txn.amount.toFixed(2)}</span>{txn.paid ? <span className="paid-badge">Paid</span> : txn.paidConfirmationRequested && !currentUserIsReceiver ? <span className="pending-paid-badge">Pending confirmation</span> : <button className="mark-paid-btn" onClick={async () => { await api(`/api/transactions/${txn.id}/paid`, { method: "PATCH" }); if (house) await loadHouseData(house.id); }}>{txn.paidConfirmationRequested && currentUserIsReceiver ? "Confirm paid" : "Mark paid"}</button>}</div></div>;
+    async function deleteTxn() {
+      if (!window.confirm("Delete this paid transaction from your account? The other member will still be able to see it.")) return;
+      await api(`/api/transactions/${txn.id}`, { method: "DELETE" });
+      if (house) await loadHouseData(house.id);
+    }
+    return <div className="txn-row"><div><div className="txn-desc">{txn.desc}</div><div className="txn-meta">{txn.date} · {txn.from === me?.id ? `You → ${member.name}` : `${member.name} → You`}</div></div><div className="txn-actions"><span>${txn.amount.toFixed(2)}</span>{txn.paid ? <><span className="paid-badge">Paid</span><button className="delete-txn-btn" onClick={deleteTxn}>Delete</button></> : txn.paidConfirmationRequested && !currentUserIsReceiver ? <span className="pending-paid-badge">Pending confirmation</span> : <button className="mark-paid-btn" onClick={async () => { await api(`/api/transactions/${txn.id}/paid`, { method: "PATCH" }); if (house) await loadHouseData(house.id); }}>{txn.paidConfirmationRequested && currentUserIsReceiver ? "Confirm paid" : "Mark paid"}</button>}</div></div>;
   }
 
   function renderAgreement() {
