@@ -256,6 +256,13 @@ button {
   text-align: center;
 }
 
+.google-auth-area {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+
 .google-signin-slot iframe {
   display: block;
 }
@@ -263,6 +270,14 @@ button {
 .google-loading-text {
   display: block;
   max-width: 320px;
+}
+
+.google-retry-btn {
+  border: 0;
+  background: transparent;
+  color: var(--green);
+  font-size: 12px;
+  font-weight: 500;
 }
 
 .google-config-note {

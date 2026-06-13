@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { AGREEMENT_TEMPLATE } from "@/lib/template";
 
 type Tab = "chores" | "expenses" | "agreement" | "house";
@@ -34,7 +34,6 @@ declare global {
         };
       };
     };
-    handleGoogleCredential?: (response: { credential?: string }) => void;
   }
 }
 
@@ -116,6 +115,7 @@ export default function NestApp() {
   const [authLoading, setAuthLoading] = useState(false);
   const [googleReady, setGoogleReady] = useState(false);
   const [googleLoadError, setGoogleLoadError] = useState("");
+  const [googleRenderAttempt, setGoogleRenderAttempt] = useState(0);
   const [tab, setTabState] = useState<Tab>("house");
   const [houses, setHouses] = useState<House[]>([]);
   const [activeHouse, setActiveHouse] = useState<string | null>(null);
@@ -142,6 +142,7 @@ export default function NestApp() {
   const house = houses.find((item) => item.id === activeHouse) || houses[0] || null;
   const me = house?.members.find((member) => member.userId === currentUser?.id);
   const googleClientId = process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID || "";
+  const googleButtonRef = useRef<HTMLDivElement | null>(null);
 
   function setTab(next: Tab) {
     setTabState(next);
@@ -217,14 +218,6 @@ export default function NestApp() {
   }, []);
 
   useEffect(() => {
-    window.handleGoogleCredential = (response) => void loginWithGoogle(response.credential || "");
-    return () => {
-      delete window.handleGoogleCredential;
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  useEffect(() => {
     if (page !== "login" || !googleClientId) return;
     setGoogleLoadError("");
     if (window.google) {
@@ -270,7 +263,7 @@ export default function NestApp() {
 
   useEffect(() => {
     if (page !== "login" || !googleReady || !googleClientId || !window.google) return;
-    const parent = document.getElementById("google-signin-button");
+    const parent = googleButtonRef.current;
     if (!parent) return;
     parent.innerHTML = "";
     try {
@@ -281,16 +274,21 @@ export default function NestApp() {
       window.google.accounts.id.renderButton(parent, {
         theme: "outline",
         size: "large",
-        width: Math.min(324, parent.clientWidth || 324),
+        width: 324,
         text: "signin_with",
         shape: "rectangular",
       });
       setGoogleLoadError("");
+      window.setTimeout(() => {
+        if (!parent.querySelector("iframe") && !parent.querySelector("[role='button']")) {
+          setGoogleLoadError("Google Sign-In did not render. Check that this exact site URL is allowed in Google Cloud.");
+        }
+      }, 1000);
     } catch {
       setGoogleLoadError("Google Sign-In could not load. Refresh the page and try again.");
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [googleClientId, googleReady, page]);
+  }, [googleClientId, googleReady, googleRenderAttempt, page]);
 
   useEffect(() => {
     if (page === "app" && currentUser) void loadApp();
@@ -617,14 +615,13 @@ export default function NestApp() {
             </div>
             {loginErr && <div className="err">{loginErr}</div>}
             {googleClientId ? (
-              <>
-                <div id="g_id_onload" data-client_id={googleClientId} data-callback="handleGoogleCredential" />
-                <div id="google-signin-button" className="google-signin-slot">
-                  <div className="g_id_signin" data-type="standard" data-theme="outline" data-size="large" data-text="signin_with" data-shape="rectangular" data-width="324" />
+              <div className="google-auth-area">
+                <div ref={googleButtonRef} id="google-signin-button" className="google-signin-slot">
                   {!googleReady && !googleLoadError ? <span className="google-loading-text">Loading Google Sign-In...</span> : null}
                   {googleLoadError ? <span className="google-loading-text">{googleLoadError}</span> : null}
                 </div>
-              </>
+                {googleLoadError ? <button type="button" className="google-retry-btn" onClick={() => { setGoogleLoadError(""); setGoogleRenderAttempt((value) => value + 1); }}>Try again</button> : null}
+              </div>
             ) : (
               <p className="google-config-note">Google Sign-In needs a client ID.</p>
             )}
