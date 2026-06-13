@@ -34,6 +34,7 @@ declare global {
         };
       };
     };
+    handleGoogleCredential?: (response: { credential?: string }) => void;
   }
 }
 
@@ -213,6 +214,14 @@ export default function NestApp() {
       })
       .catch(() => setPage("login"))
       .finally(() => setLoading(false));
+  }, []);
+
+  useEffect(() => {
+    window.handleGoogleCredential = (response) => void loginWithGoogle(response.credential || "");
+    return () => {
+      delete window.handleGoogleCredential;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {
@@ -608,10 +617,14 @@ export default function NestApp() {
             </div>
             {loginErr && <div className="err">{loginErr}</div>}
             {googleClientId ? (
-              <div id="google-signin-button" className="google-signin-slot">
-                {!googleReady && !googleLoadError ? <span>Loading Google Sign-In...</span> : null}
-                {googleLoadError ? <span>{googleLoadError}</span> : null}
-              </div>
+              <>
+                <div id="g_id_onload" data-client_id={googleClientId} data-callback="handleGoogleCredential" />
+                <div id="google-signin-button" className="google-signin-slot">
+                  <div className="g_id_signin" data-type="standard" data-theme="outline" data-size="large" data-text="signin_with" data-shape="rectangular" data-width="324" />
+                  {!googleReady && !googleLoadError ? <span className="google-loading-text">Loading Google Sign-In...</span> : null}
+                  {googleLoadError ? <span className="google-loading-text">{googleLoadError}</span> : null}
+                </div>
+              </>
             ) : (
               <p className="google-config-note">Google Sign-In needs a client ID.</p>
             )}

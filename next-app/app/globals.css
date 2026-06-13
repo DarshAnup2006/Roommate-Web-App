@@ -256,6 +256,15 @@ button {
   text-align: center;
 }
 
+.google-signin-slot iframe {
+  display: block;
+}
+
+.google-loading-text {
+  display: block;
+  max-width: 320px;
+}
+
 .google-config-note {
   color: var(--text-secondary);
   font-size: 12px;
