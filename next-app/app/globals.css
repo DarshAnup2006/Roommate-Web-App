@@ -250,6 +250,10 @@ button {
   display: flex;
   justify-content: center;
   align-items: center;
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 1.4;
+  text-align: center;
 }
 
 .google-config-note {
