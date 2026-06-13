@@ -10,6 +10,13 @@ async function ensureMember(userId: string, houseId: string) {
 
 const includeUsers = { fromUser: true, toUser: true };
 
+function dayRange(date: Date) {
+  const start = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()));
+  const end = new Date(start);
+  end.setUTCDate(end.getUTCDate() + 1);
+  return { start, end };
+}
+
 export async function GET(_request: Request, { params }: { params: { houseId: string } }) {
   return route(async () => {
     const user = await getCurrentUser();
@@ -20,7 +27,7 @@ export async function GET(_request: Request, { params }: { params: { houseId: st
         hiddenBy: { none: { userId: user.id } },
       },
       include: includeUsers,
-      orderBy: { createdAt: "desc" },
+      orderBy: [{ date: "desc" }, { createdAt: "desc" }],
     });
     return ok(txns.map(transactionResponse));
   });
@@ -37,10 +44,23 @@ export async function POST(request: Request, { params }: { params: { houseId: st
     const description = String(body.description || "").trim();
     const date = body.date ? new Date(String(body.date)) : new Date();
     if (!fromUserId || !toUserId || !amount || !description) throw new Error("Transaction details are required");
+    if (Number.isNaN(date.getTime())) throw new Error("Please select a valid date");
     await ensureMember(fromUserId, params.houseId);
     await ensureMember(toUserId, params.houseId);
+    const { start, end } = dayRange(date);
+    const duplicate = await prisma.transaction.findFirst({
+      where: {
+        houseId: params.houseId,
+        fromUserId,
+        toUserId,
+        amount,
+        description: { equals: description, mode: "insensitive" },
+        date: { gte: start, lt: end },
+      },
+    });
+    if (duplicate) throw new Error("There seems to be a duplicate expense. Please recheck.");
     const txn = await prisma.transaction.create({
-      data: { houseId: params.houseId, fromUserId, toUserId, amount, description, date, paid: false, paidConfirmationRequested: false },
+      data: { houseId: params.houseId, fromUserId, toUserId, amount, description, date: start, paid: false, paidConfirmationRequested: false },
       include: includeUsers,
     });
     return ok(transactionResponse(txn));

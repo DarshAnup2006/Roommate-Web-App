@@ -84,6 +84,15 @@ button {
   border-radius: var(--radius-lg);
 }
 
+.google-only-card {
+  max-width: 360px;
+  padding-block: clamp(32px, 8vw, 46px);
+}
+
+.google-only-card .brand-block {
+  margin-bottom: 26px;
+}
+
 .brand-block {
   text-align: center;
   margin-bottom: 24px;
@@ -236,9 +245,11 @@ button {
 }
 
 .google-signin-slot {
+  width: 100%;
   min-height: 44px;
   display: flex;
   justify-content: center;
+  align-items: center;
 }
 
 .google-config-note {
@@ -1106,6 +1117,10 @@ button {
   text-align: left;
 }
 
+.member-check-row.locked {
+  cursor: default;
+}
+
 .split-preview {
   margin-top: -4px;
   color: var(--text-secondary);
@@ -1212,6 +1227,12 @@ button {
   .login-card {
     max-width: none;
     padding: 28px 22px;
+  }
+
+  .google-only-card {
+    max-width: min(100%, 380px);
+    margin: auto;
+    padding: 34px 22px;
   }
 
   .content {

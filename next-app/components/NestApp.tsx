@@ -22,6 +22,7 @@ type Txn = {
 };
 type Invite = { id: string; houseId: string; houseName: string; email: string; expiresAt: string };
 type User = { id: string; name: string; email: string };
+type TxnInput = { fromUserId: string; toUserId: string; amount: number; description: string; date: string };
 
 declare global {
   interface Window {
@@ -94,6 +95,14 @@ function isValidEmail(email: string) {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
 }
 
+function normalizedDescription(value: string) {
+  return value.trim().toLowerCase();
+}
+
+function normalizedAmount(value: number) {
+  return Math.round(value * 100) / 100;
+}
+
 export default function NestApp() {
   const [page, setPage] = useState<"login" | "app">("login");
   const [authTab, setAuthTab] = useState<AuthTab>("login");
@@ -119,9 +128,9 @@ export default function NestApp() {
   const [modalInput, setModalInput] = useState("");
   const [newChoreName, setNewChoreName] = useState("");
   const [newChoreDifficulty, setNewChoreDifficulty] = useState("");
-  const [txnForm, setTxnForm] = useState({ memberId: "", desc: "", amount: "", direction: "you-get", err: "" });
+  const [txnForm, setTxnForm] = useState({ memberId: "", desc: "", amount: "", date: today(), direction: "you-get", err: "" });
   const [expenseMode, setExpenseMode] = useState<"single" | "group">("single");
-  const [groupTxnForm, setGroupTxnForm] = useState({ desc: "", amount: "", memberIds: [] as string[], err: "" });
+  const [groupTxnForm, setGroupTxnForm] = useState({ desc: "", amount: "", date: today(), memberIds: [] as string[], err: "" });
   const [pdfName, setPdfName] = useState<string | null>(null);
   const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
   const [choreToDelete, setChoreToDelete] = useState<Chore | null>(null);
@@ -233,11 +242,11 @@ export default function NestApp() {
       theme: "outline",
       size: "large",
       width: 324,
-      text: authTab === "signup" ? "signup_with" : "signin_with",
+      text: "signin_with",
       shape: "rectangular",
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [authTab, googleClientId, googleReady, page]);
+  }, [googleClientId, googleReady, page]);
 
   useEffect(() => {
     if (page === "app" && currentUser) void loadApp();
@@ -409,49 +418,76 @@ export default function NestApp() {
     await loadHouseData(house.id);
   }
 
+  function hasDuplicateExpense(input: TxnInput) {
+    if (!house) return false;
+    const desc = normalizedDescription(input.description);
+    const amount = normalizedAmount(input.amount);
+    return (txns[house.id] || []).some((txn) =>
+      normalizedDescription(txn.desc) === desc &&
+      txn.date === input.date &&
+      normalizedAmount(txn.amount) === amount &&
+      txn.fromUserId === input.fromUserId &&
+      txn.toUserId === input.toUserId
+    );
+  }
+
   async function addTxn() {
     if (!house || !me) return;
     const member = house.members.find((item) => item.id === txnForm.memberId);
     if (!member) return setTxnForm((prev) => ({ ...prev, err: "Please select a member." }));
+    const amount = normalizedAmount(Number(txnForm.amount));
+    const description = txnForm.desc.trim();
+    if (!description) return setTxnForm((prev) => ({ ...prev, err: "Please enter a description." }));
+    if (!amount || amount <= 0) return setTxnForm((prev) => ({ ...prev, err: "Please enter a valid amount." }));
+    if (!txnForm.date) return setTxnForm((prev) => ({ ...prev, err: "Please select a date." }));
     const body = {
       fromUserId: txnForm.direction === "you-get" ? member.userId : me.userId,
       toUserId: txnForm.direction === "you-get" ? me.userId : member.userId,
-      amount: Number(txnForm.amount),
-      description: txnForm.desc,
-      date: today(),
+      amount,
+      description,
+      date: txnForm.date,
     };
+    if (hasDuplicateExpense(body)) return setTxnForm((prev) => ({ ...prev, err: "There seems to be a duplicate expense. Please recheck." }));
     await api(`/api/houses/${house.id}/transactions`, { method: "POST", body: JSON.stringify(body) });
     setModal(null);
-    setTxnForm({ memberId: "", desc: "", amount: "", direction: "you-get", err: "" });
+    setTxnForm({ memberId: "", desc: "", amount: "", date: today(), direction: "you-get", err: "" });
     await loadHouseData(house.id);
   }
 
   async function addGroupTxn() {
     if (!house || !me) return;
-    const selectedMembers = house.members.filter((member) => groupTxnForm.memberIds.includes(member.id));
+    const selectedIds = Array.from(new Set([...groupTxnForm.memberIds, me.id]));
+    const selectedMembers = house.members.filter((member) => selectedIds.includes(member.id));
     if (!selectedMembers.length) return setGroupTxnForm((prev) => ({ ...prev, err: "Please select at least one member." }));
     const amount = Number(groupTxnForm.amount);
     if (!amount || amount <= 0) return setGroupTxnForm((prev) => ({ ...prev, err: "Please enter a valid total amount." }));
+    const description = groupTxnForm.desc.trim();
+    if (!description) return setGroupTxnForm((prev) => ({ ...prev, err: "Please enter a description." }));
+    if (!groupTxnForm.date) return setGroupTxnForm((prev) => ({ ...prev, err: "Please select a date." }));
     const share = Math.round((amount / selectedMembers.length) * 100) / 100;
     const membersToCharge = selectedMembers.filter((member) => member.id !== me.id);
     if (!membersToCharge.length) return setGroupTxnForm((prev) => ({ ...prev, err: "Please select at least one other member to charge." }));
+    const generatedTxns = membersToCharge.map((member) => ({
+      fromUserId: member.userId,
+      toUserId: me.userId,
+      amount: share,
+      description,
+      date: groupTxnForm.date,
+    }));
+    if (generatedTxns.some(hasDuplicateExpense)) {
+      return setGroupTxnForm((prev) => ({ ...prev, err: "There seems to be a duplicate expense. Please recheck." }));
+    }
 
     await Promise.all(
-      membersToCharge.map((member) =>
+      generatedTxns.map((body) =>
         api(`/api/houses/${house.id}/transactions`, {
           method: "POST",
-          body: JSON.stringify({
-            fromUserId: member.userId,
-            toUserId: me.userId,
-            amount: share,
-            description: groupTxnForm.desc,
-            date: today(),
-          }),
+          body: JSON.stringify(body),
         }),
       ),
     );
     setModal(null);
-    setGroupTxnForm({ desc: "", amount: "", memberIds: [], err: "" });
+    setGroupTxnForm({ desc: "", amount: "", date: today(), memberIds: [], err: "" });
     setExpenseMode("single");
     await loadHouseData(house.id);
   }
@@ -499,6 +535,13 @@ export default function NestApp() {
   }
 
   function toggleGroupMember(memberId: string) {
+    if (memberId === me?.id) {
+      setGroupTxnForm((prev) => ({
+        ...prev,
+        err: "All group expenses must include you to prevent fake transactions.",
+      }));
+      return;
+    }
     setGroupTxnForm((prev) => ({
       ...prev,
       err: "",
@@ -510,8 +553,9 @@ export default function NestApp() {
 
   function groupSharePreview() {
     const amount = Number(groupTxnForm.amount);
-    if (!groupTxnForm.memberIds.length || amount <= 0) return "Select members to preview each person's share.";
-    const share = Math.round((amount / groupTxnForm.memberIds.length) * 100) / 100;
+    const selectedCount = new Set([...groupTxnForm.memberIds, ...(me ? [me.id] : [])]).size;
+    if (!selectedCount || amount <= 0) return "Select members to preview each person's share.";
+    const share = Math.round((amount / selectedCount) * 100) / 100;
     return `Each selected member's share: $${share.toFixed(2)}`;
   }
 
@@ -521,25 +565,15 @@ export default function NestApp() {
     return (
       <div className="app-root">
         <div className="login-wrap">
-          <form className="login-card" onSubmit={(event) => { event.preventDefault(); void loginOrSignup(new FormData(event.currentTarget)); }}>
+          <div className="login-card google-only-card">
             <div className="brand-block">
               <div className="brand-icon">🏠</div>
               <div className="brand-nm">Nest</div>
               <div className="brand-tag">Shared living, simplified</div>
             </div>
-            <div className="auth-tabs">
-              <button type="button" className={`auth-tab ${authTab === "login" ? "active" : ""}`} onClick={() => setAuthTab("login")}>Log In</button>
-              <button type="button" className={`auth-tab ${authTab === "signup" ? "active" : ""}`} onClick={() => setAuthTab("signup")}>Sign Up</button>
-            </div>
-            {authTab === "signup" && <div className="field"><label>Full name</label><input name="name" placeholder="Alex Johnson" /></div>}
-            <div className="field"><label>Email</label><input name="email" type="email" placeholder="you@example.com" required /></div>
-            <div className="field"><label>Password</label><input name="password" type="password" placeholder="••••••••" required /></div>
-            {authTab === "signup" && <div className="field"><label>Confirm password</label><input name="confirm" type="password" placeholder="••••••••" /></div>}
             {loginErr && <div className="err">{loginErr}</div>}
-            <button className="btn-green" disabled={authLoading}>{authLoading ? "Working..." : authTab === "login" ? "Log In" : "Create Account"}</button>
-            <div className="auth-divider"><span>or</span></div>
             {googleClientId ? <div id="google-signin-button" className="google-signin-slot" /> : <p className="google-config-note">Google Sign-In needs a client ID.</p>}
-          </form>
+          </div>
         </div>
       </div>
     );
@@ -643,7 +677,7 @@ export default function NestApp() {
     const others = house.members.filter((member) => member.status === "ACTIVE" && member.id !== me.id);
     return (
       <div className="card">
-        <div className="exp-header"><button className="add-txn-btn" onClick={() => { setExpenseMode("single"); setModal("add-txn"); }}>Add Transaction +</button></div>
+        <div className="exp-header"><button className="add-txn-btn" onClick={() => { setExpenseMode("single"); setTxnForm((prev) => ({ ...prev, date: today(), err: "" })); setGroupTxnForm((prev) => ({ ...prev, date: today(), memberIds: me ? [me.id] : [], err: "" })); setModal("add-txn"); }}>Add Transaction +</button></div>
         {others.length === 0 && <p style={{ fontSize: 13, color: "var(--text-secondary)" }}>No other members yet. Add a registered user from the House tab first.</p>}
         {others.map((member, index) => {
           const net = netBal(me.id, member.id);
@@ -756,6 +790,60 @@ export default function NestApp() {
     await loadApp();
   }
 
+  function renderAddTransactionModal() {
+    if (!house) return null;
+    return (
+      <>
+        <div className="modal-title">Add Transaction</div>
+        <div className="expense-mode-tabs">
+          <button type="button" className={`expense-mode-btn ${expenseMode === "single" ? "active" : ""}`} onClick={() => setExpenseMode("single")}>Single Expense</button>
+          <button type="button" className={`expense-mode-btn ${expenseMode === "group" ? "active" : ""}`} onClick={() => { setExpenseMode("group"); setGroupTxnForm((prev) => ({ ...prev, memberIds: Array.from(new Set([...(me ? [me.id] : []), ...prev.memberIds])), err: "" })); }}>Group Expense</button>
+        </div>
+        {expenseMode === "single" ? (
+          <>
+            <div className="modal-field">
+              <label>Member</label>
+              <select className="modal-select" value={txnForm.memberId} onChange={(event) => setTxnForm((prev) => ({ ...prev, memberId: event.target.value, err: "" }))}>
+                <option value="">Select a member...</option>
+                {house.members.filter((item) => item.id !== me?.id).map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+              </select>
+            </div>
+            <div className="modal-field"><label>Description</label><input className="modal-input" value={txnForm.desc} onChange={(event) => setTxnForm((prev) => ({ ...prev, desc: event.target.value, err: "" }))} /></div>
+            <div className="modal-field"><label>Date</label><input className="modal-input" type="date" value={txnForm.date} onChange={(event) => setTxnForm((prev) => ({ ...prev, date: event.target.value, err: "" }))} /></div>
+            <div className="modal-field"><label>Amount</label><div className="money-input-wrap"><span>$</span><input className="modal-input" type="number" value={txnForm.amount} onChange={(event) => setTxnForm((prev) => ({ ...prev, amount: event.target.value, err: "" }))} /></div></div>
+            <div className="direction-toggle">
+              <button type="button" className={`dir-btn ${txnForm.direction === "you-get" ? "active" : ""}`} onClick={() => setTxnForm((prev) => ({ ...prev, direction: "you-get", err: "" }))}>You get</button>
+              <button type="button" className={`dir-btn ${txnForm.direction === "you-pay" ? "active" : ""}`} onClick={() => setTxnForm((prev) => ({ ...prev, direction: "you-pay", err: "" }))}>You pay</button>
+            </div>
+            {txnForm.err && <div className="modal-err">{txnForm.err}</div>}
+          </>
+        ) : (
+          <>
+            <div className="modal-field"><label>Description</label><input className="modal-input" value={groupTxnForm.desc} onChange={(event) => setGroupTxnForm((prev) => ({ ...prev, desc: event.target.value, err: "" }))} /></div>
+            <div className="modal-field"><label>Date</label><input className="modal-input" type="date" value={groupTxnForm.date} onChange={(event) => setGroupTxnForm((prev) => ({ ...prev, date: event.target.value, err: "" }))} /></div>
+            <div className="modal-field"><label>Total amount</label><div className="money-input-wrap"><span>$</span><input className="modal-input" type="number" value={groupTxnForm.amount} onChange={(event) => setGroupTxnForm((prev) => ({ ...prev, amount: event.target.value, err: "" }))} /></div></div>
+            <div className="modal-field">
+              <label>Applies to</label>
+              <div className="member-check-list">
+                {house.members.filter((item) => item.status === "ACTIVE").map((item) => {
+                  const isCurrentUser = item.id === me?.id;
+                  return (
+                    <label className={`member-check-row ${isCurrentUser ? "locked" : ""}`} key={item.id}>
+                      <input type="checkbox" checked={isCurrentUser || groupTxnForm.memberIds.includes(item.id)} onChange={() => toggleGroupMember(item.id)} />
+                      <span>{isCurrentUser ? `${item.name} (You)` : item.name}</span>
+                    </label>
+                  );
+                })}
+              </div>
+            </div>
+            <p className="split-preview">{groupSharePreview()}</p>
+            {groupTxnForm.err && <div className="modal-err">{groupTxnForm.err}</div>}
+          </>
+        )}
+      </>
+    );
+  }
+
   function renderModal() {
     if (!modal) return null;
     return (
@@ -772,8 +860,8 @@ export default function NestApp() {
           {modal === "set-weeks" && <><div className="modal-title">Set number of weeks</div><input className="modal-input" type="number" min={1} max={52} value={modalInput} onChange={(event) => setModalInput(event.target.value)} /></>}
           {modal === "add-chore" && <><div className="modal-title">Add a chore</div><div className="modal-field"><label>Chore name</label><input className="modal-input" value={newChoreName} onChange={(event) => setNewChoreName(event.target.value)} /></div><div className="modal-field"><label>Difficulty</label><input className="modal-input" type="number" min={1} max={5} value={newChoreDifficulty} onChange={(event) => setNewChoreDifficulty(event.target.value)} /></div></>}
           {modal === "delete-chore" && <><div className="modal-title">Delete chore?</div><p style={{ fontSize: 13, color: "var(--text-secondary)", marginBottom: 12 }}>{choreToDelete ? `"${choreToDelete.name}" will be permanently removed.` : "This chore will be permanently removed."}</p></>}
-          {modal === "add-txn" && house && <><div className="modal-title">Add Transaction</div><div className="expense-mode-tabs"><button type="button" className={`expense-mode-btn ${expenseMode === "single" ? "active" : ""}`} onClick={() => setExpenseMode("single")}>Single Expense</button><button type="button" className={`expense-mode-btn ${expenseMode === "group" ? "active" : ""}`} onClick={() => setExpenseMode("group")}>Group Expense</button></div>{expenseMode === "single" ? <><div className="modal-field"><label>Member</label><select className="modal-select" value={txnForm.memberId} onChange={(event) => setTxnForm((prev) => ({ ...prev, memberId: event.target.value }))}><option value="">Select a member...</option>{house.members.filter((item) => item.id !== me?.id).map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></div><div className="modal-field"><label>Description</label><input className="modal-input" value={txnForm.desc} onChange={(event) => setTxnForm((prev) => ({ ...prev, desc: event.target.value }))} /></div><div className="modal-field"><label>Amount</label><div className="money-input-wrap"><span>$</span><input className="modal-input" type="number" value={txnForm.amount} onChange={(event) => setTxnForm((prev) => ({ ...prev, amount: event.target.value }))} /></div></div><div className="direction-toggle"><button type="button" className={`dir-btn ${txnForm.direction === "you-get" ? "active" : ""}`} onClick={() => setTxnForm((prev) => ({ ...prev, direction: "you-get" }))}>You get</button><button type="button" className={`dir-btn ${txnForm.direction === "you-pay" ? "active" : ""}`} onClick={() => setTxnForm((prev) => ({ ...prev, direction: "you-pay" }))}>You pay</button></div>{txnForm.err && <div className="modal-err">{txnForm.err}</div>}</> : <><div className="modal-field"><label>Description</label><input className="modal-input" value={groupTxnForm.desc} onChange={(event) => setGroupTxnForm((prev) => ({ ...prev, desc: event.target.value }))} /></div><div className="modal-field"><label>Total amount</label><div className="money-input-wrap"><span>$</span><input className="modal-input" type="number" value={groupTxnForm.amount} onChange={(event) => setGroupTxnForm((prev) => ({ ...prev, amount: event.target.value }))} /></div></div><div className="modal-field"><label>Applies to</label><div className="member-check-list">{house.members.filter((item) => item.status === "ACTIVE").map((item) => <label className="member-check-row" key={item.id}><input type="checkbox" checked={groupTxnForm.memberIds.includes(item.id)} onChange={() => toggleGroupMember(item.id)} /><span>{item.id === me?.id ? `${item.name} (You)` : item.name}</span></label>)}</div></div><p className="split-preview">{groupSharePreview()}</p>{groupTxnForm.err && <div className="modal-err">{groupTxnForm.err}</div>}</>}</>}
-          {modal !== "view-members" && modal !== "delete-account-admin-block" && modal !== "leave-house-admin-block" && <div className="modal-row" style={{ marginTop: 16 }}><button className="btn-outline" onClick={() => { setModal(null); setChoreToDelete(null); setMemberToRemove(null); setExpenseMode("single"); }}>Cancel</button><button className={modal === "delete-chore" || modal === "remove-member" || modal === "delete-account" || modal === "delete-house" ? "btn-sm-red" : "btn-sm-green"} onClick={modal === "add-chore" ? addChore : modal === "add-txn" ? expenseMode === "group" ? addGroupTxn : addTxn : modal === "delete-chore" ? deleteChore : modal === "remove-member" ? removeMember : modal === "delete-account" ? deleteAccount : modal === "delete-house" ? deleteHouse : submitModal}>{modal === "add-txn" ? "Add" : modal === "delete-chore" || modal === "delete-account" || modal === "delete-house" ? "Delete" : modal === "remove-member" ? memberToRemove?.id === me?.id ? "Leave" : "Remove" : "Save"}</button></div>}
+          {modal === "add-txn" && renderAddTransactionModal()}
+          {modal !== "view-members" && modal !== "delete-account-admin-block" && modal !== "leave-house-admin-block" && <div className="modal-row" style={{ marginTop: 16 }}><button className="btn-outline" onClick={() => { setModal(null); setChoreToDelete(null); setMemberToRemove(null); setExpenseMode("single"); setTxnForm({ memberId: "", desc: "", amount: "", date: today(), direction: "you-get", err: "" }); setGroupTxnForm({ desc: "", amount: "", date: today(), memberIds: [], err: "" }); }}>Cancel</button><button className={modal === "delete-chore" || modal === "remove-member" || modal === "delete-account" || modal === "delete-house" ? "btn-sm-red" : "btn-sm-green"} onClick={modal === "add-chore" ? addChore : modal === "add-txn" ? expenseMode === "group" ? addGroupTxn : addTxn : modal === "delete-chore" ? deleteChore : modal === "remove-member" ? removeMember : modal === "delete-account" ? deleteAccount : modal === "delete-house" ? deleteHouse : submitModal}>{modal === "add-txn" ? "Add" : modal === "delete-chore" || modal === "delete-account" || modal === "delete-house" ? "Delete" : modal === "remove-member" ? memberToRemove?.id === me?.id ? "Leave" : "Remove" : "Save"}</button></div>}
           {modal === "delete-account-admin-block" && <div className="modal-row" style={{ marginTop: 16 }}><button className="btn-outline" onClick={() => setModal(null)}>Close</button></div>}
           {modal === "leave-house-admin-block" && <div className="modal-row" style={{ marginTop: 16 }}><button className="btn-outline" onClick={() => { setModal(null); setMemberToRemove(null); }}>Close</button></div>}
           {modal === "view-members" && <div className="modal-row" style={{ marginTop: 16 }}><button className="btn-outline" onClick={() => setModal(null)}>Close</button></div>}
