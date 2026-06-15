@@ -244,18 +244,6 @@ button {
   background: var(--border-tertiary);
 }
 
-.google-signin-slot {
-  width: 100%;
-  min-height: 44px;
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  color: var(--text-secondary);
-  font-size: 12px;
-  line-height: 1.4;
-  text-align: center;
-}
-
 .google-auth-area {
   display: flex;
   flex-direction: column;
@@ -263,21 +251,31 @@ button {
   gap: 10px;
 }
 
-.google-signin-slot iframe {
-  display: block;
-}
-
-.google-loading-text {
-  display: block;
-  max-width: 320px;
-}
-
-.google-retry-btn {
-  border: 0;
-  background: transparent;
-  color: var(--green);
-  font-size: 12px;
+.google-redirect-btn {
+  width: min(100%, 324px);
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 10px 14px;
+  border: 0.5px solid var(--border-secondary);
+  border-radius: var(--radius-md);
+  background: var(--bg-primary);
+  color: var(--text-primary);
+  font-size: 14px;
   font-weight: 500;
+  text-decoration: none;
+}
+
+.google-mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  color: #4285f4;
+  font-weight: 700;
 }
 
 .google-config-note {

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { AGREEMENT_TEMPLATE } from "@/lib/template";
 
 type Tab = "chores" | "expenses" | "agreement" | "house";
@@ -23,19 +23,6 @@ type Txn = {
 type Invite = { id: string; houseId: string; houseName: string; email: string; expiresAt: string };
 type User = { id: string; name: string; email: string };
 type TxnInput = { fromUserId: string; toUserId: string; amount: number; description: string; date: string };
-
-declare global {
-  interface Window {
-    google?: {
-      accounts: {
-        id: {
-          initialize: (config: { client_id: string; callback: (response: { credential?: string }) => void }) => void;
-          renderButton: (parent: HTMLElement, options: Record<string, string | number | boolean>) => void;
-        };
-      };
-    };
-  }
-}
 
 const colors = [
   { bg: "#3B6D11", fg: "#EAF3DE" },
@@ -113,9 +100,6 @@ export default function NestApp() {
   const [inviteMsg, setInviteMsg] = useState("");
   const [loading, setLoading] = useState(true);
   const [authLoading, setAuthLoading] = useState(false);
-  const [googleReady, setGoogleReady] = useState(false);
-  const [googleLoadError, setGoogleLoadError] = useState("");
-  const [googleRenderAttempt, setGoogleRenderAttempt] = useState(0);
   const [tab, setTabState] = useState<Tab>("house");
   const [houses, setHouses] = useState<House[]>([]);
   const [activeHouse, setActiveHouse] = useState<string | null>(null);
@@ -142,7 +126,6 @@ export default function NestApp() {
   const house = houses.find((item) => item.id === activeHouse) || houses[0] || null;
   const me = house?.members.find((member) => member.userId === currentUser?.id);
   const googleClientId = process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID || "";
-  const googleButtonRef = useRef<HTMLDivElement | null>(null);
 
   function setTab(next: Tab) {
     setTabState(next);
@@ -218,77 +201,13 @@ export default function NestApp() {
   }, []);
 
   useEffect(() => {
-    if (page !== "login" || !googleClientId) return;
-    setGoogleLoadError("");
-    if (window.google) {
-      setGoogleReady(true);
-      return;
+    if (page !== "login") return;
+    const error = new URLSearchParams(window.location.search).get("error");
+    if (error) {
+      setLoginErr(error);
+      window.history.replaceState({}, "", window.location.pathname);
     }
-
-    let attempts = 0;
-    let timeoutId: number | null = null;
-    const pollForGoogle = () => {
-      if (window.google) {
-        setGoogleReady(true);
-        return;
-      }
-      attempts += 1;
-      if (attempts >= 80) {
-        setGoogleLoadError("Google Sign-In is taking too long to load. Refresh the page or check browser blockers.");
-        return;
-      }
-      timeoutId = window.setTimeout(pollForGoogle, 100);
-    };
-
-    const existingScript = document.getElementById("google-identity-services");
-    if (existingScript) {
-      pollForGoogle();
-      return () => {
-        if (timeoutId) window.clearTimeout(timeoutId);
-      };
-    }
-
-    const script = document.createElement("script");
-    script.id = "google-identity-services";
-    script.src = "https://accounts.google.com/gsi/client";
-    script.async = true;
-    script.defer = true;
-    script.onload = pollForGoogle;
-    script.onerror = () => setGoogleLoadError("Google Sign-In could not load. Refresh the page or check browser blockers.");
-    document.body.appendChild(script);
-    return () => {
-      if (timeoutId) window.clearTimeout(timeoutId);
-    };
-  }, [googleClientId, page]);
-
-  useEffect(() => {
-    if (page !== "login" || !googleReady || !googleClientId || !window.google) return;
-    const parent = googleButtonRef.current;
-    if (!parent) return;
-    parent.innerHTML = "";
-    try {
-      window.google.accounts.id.initialize({
-        client_id: googleClientId,
-        callback: (response) => void loginWithGoogle(response.credential || ""),
-      });
-      window.google.accounts.id.renderButton(parent, {
-        theme: "outline",
-        size: "large",
-        width: 324,
-        text: "signin_with",
-        shape: "rectangular",
-      });
-      setGoogleLoadError("");
-      window.setTimeout(() => {
-        if (!parent.querySelector("iframe") && !parent.querySelector("[role='button']")) {
-          setGoogleLoadError("Google Sign-In did not render. Check that this exact site URL is allowed in Google Cloud.");
-        }
-      }, 1000);
-    } catch {
-      setGoogleLoadError("Google Sign-In could not load. Refresh the page and try again.");
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [googleClientId, googleReady, googleRenderAttempt, page]);
+  }, [page]);
 
   useEffect(() => {
     if (page === "app" && currentUser) void loadApp();
@@ -333,26 +252,6 @@ export default function NestApp() {
       setPage("app");
     } catch (error) {
       setLoginErr(error instanceof Error ? error.message : "Authentication failed");
-    } finally {
-      setAuthLoading(false);
-    }
-  }
-
-  async function loginWithGoogle(credential: string) {
-    setAuthLoading(true);
-    setLoginErr("");
-    try {
-      if (!credential) throw new Error("Google Sign-In did not return a credential");
-      const result = await api<{ user: User }>("/api/auth/google", {
-        method: "POST",
-        body: JSON.stringify({ credential }),
-      });
-      setCurrentUser(result.user);
-      setInviteMsg("");
-      setTabState("house");
-      setPage("app");
-    } catch (error) {
-      setLoginErr(error instanceof Error ? error.message : "Google Sign-In failed");
     } finally {
       setAuthLoading(false);
     }
@@ -616,11 +515,10 @@ export default function NestApp() {
             {loginErr && <div className="err">{loginErr}</div>}
             {googleClientId ? (
               <div className="google-auth-area">
-                <div ref={googleButtonRef} id="google-signin-button" className="google-signin-slot">
-                  {!googleReady && !googleLoadError ? <span className="google-loading-text">Loading Google Sign-In...</span> : null}
-                  {googleLoadError ? <span className="google-loading-text">{googleLoadError}</span> : null}
-                </div>
-                {googleLoadError ? <button type="button" className="google-retry-btn" onClick={() => { setGoogleLoadError(""); setGoogleRenderAttempt((value) => value + 1); }}>Try again</button> : null}
+                <a className="google-redirect-btn" href="/api/auth/google/start" onClick={() => setAuthLoading(true)}>
+                  <span className="google-mark">G</span>
+                  <span>{authLoading ? "Opening Google..." : "Sign in with Google"}</span>
+                </a>
               </div>
             ) : (
               <p className="google-config-note">Google Sign-In needs a client ID.</p>
