@@ -96,6 +96,7 @@ export default function NestApp() {
   const [currentUser, setCurrentUser] = useState<User | null>(null);
   const [loginErr, setLoginErr] = useState("");
   const [appErr, setAppErr] = useState("");
+  const [expenseErr, setExpenseErr] = useState("");
   const [modalErr, setModalErr] = useState("");
   const [inviteMsg, setInviteMsg] = useState("");
   const [loading, setLoading] = useState(true);
@@ -130,6 +131,7 @@ export default function NestApp() {
   function setTab(next: Tab) {
     setTabState(next);
     setSelectedMember(null);
+    setExpenseErr("");
     if (next !== "house") setInviteMsg("");
   }
 
@@ -618,6 +620,7 @@ export default function NestApp() {
           <button className="back-btn" onClick={() => setSelectedMember(null)}>← Back</button>
           <div className="card">
             <div className="card-title">{member.name}</div>
+            {expenseErr && <div className="modal-err">{expenseErr}</div>}
             {rows.length === 0 && <p style={{ fontSize: 13, color: "var(--text-secondary)" }}>No transactions yet.</p>}
             {rows.map((txn) => <TxnRow key={txn.id} txn={txn} member={member} />)}
           </div>
@@ -632,7 +635,7 @@ export default function NestApp() {
         {others.map((member, index) => {
           const net = netBal(me.id, member.id);
           return (
-            <div className="mem-row" key={member.id} onClick={() => setSelectedMember(member.id)}>
+            <div className="mem-row" key={member.id} onClick={() => { setExpenseErr(""); setSelectedMember(member.id); }}>
               <div className="mem-info"><div className="av-md" style={memberAvatarStyle(member)}>{initials(member.name)}</div><div><div className="mem-name">{member.name}</div><div className="mem-sub">tap to see history</div></div></div>
               <span className={`chip-bal ${net > 0 ? "chip-owe" : net < 0 ? "chip-owed" : "chip-zero"}`}>{net > 0 ? `You pay $${net.toFixed(2)}` : net < 0 ? `You get $${Math.abs(net).toFixed(2)}` : "Settled"}</span>
             </div>
@@ -646,8 +649,18 @@ export default function NestApp() {
     const currentUserIsReceiver = txn.to === me?.id;
     async function deleteTxn() {
       if (!window.confirm("Delete this paid transaction from your account? The other member will still be able to see it.")) return;
-      await api(`/api/transactions/${txn.id}`, { method: "DELETE" });
-      if (house) await loadHouseData(house.id);
+      if (!house) return;
+      setExpenseErr("");
+      try {
+        await api(`/api/transactions/${txn.id}`, { method: "DELETE" });
+        setTxns((prev) => ({
+          ...prev,
+          [house.id]: (prev[house.id] || []).filter((item) => item.id !== txn.id),
+        }));
+        await loadHouseData(house.id);
+      } catch (error) {
+        setExpenseErr(error instanceof Error ? error.message : "Could not delete this transaction.");
+      }
     }
     return <div className="txn-row"><div><div className="txn-desc">{txn.desc}</div><div className="txn-meta">{txn.date} · {txn.from === me?.id ? `You → ${member.name}` : `${member.name} → You`}</div></div><div className="txn-actions"><span>${txn.amount.toFixed(2)}</span>{txn.paid ? <><span className="paid-badge">Paid</span><button className="delete-txn-btn" onClick={deleteTxn}>Delete</button></> : txn.paidConfirmationRequested && !currentUserIsReceiver ? <span className="pending-paid-badge">Pending confirmation</span> : <button className="mark-paid-btn" onClick={async () => { await api(`/api/transactions/${txn.id}/paid`, { method: "PATCH" }); if (house) await loadHouseData(house.id); }}>{txn.paidConfirmationRequested && currentUserIsReceiver ? "Confirm paid" : "Mark paid"}</button>}</div></div>;
   }
