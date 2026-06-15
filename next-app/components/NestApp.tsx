@@ -514,6 +514,7 @@ export default function NestApp() {
               <div className="brand-nm">Nest</div>
               <div className="brand-tag">Shared living, simplified</div>
             </div>
+            <p className="login-helper">Use your Google account to continue.</p>
             {loginErr && <div className="err">{loginErr}</div>}
             {googleClientId ? (
               <div className="google-auth-area">
