@@ -614,7 +614,10 @@ export default function NestApp() {
     if (selectedMember) {
       const member = house.members.find((item) => item.id === selectedMember);
       if (!member) return null;
-      const rows = (txns[house.id] || []).filter((txn) => txn.from === member.id || txn.to === member.id);
+      const rows = (txns[house.id] || []).filter((txn) =>
+        (txn.from === member.id && txn.to === me.id) ||
+        (txn.from === me.id && txn.to === member.id)
+      );
       return (
         <>
           <button className="back-btn" onClick={() => setSelectedMember(null)}>← Back</button>
