@@ -10,6 +10,13 @@ export async function POST(_request: Request, { params }: { params: { inviteId: 
     });
     if (!invite) throw new Error("Invite not found");
     if (invite.expiresAt < new Date()) throw new Error("Invite has expired");
+    const existingMember = await prisma.houseMember.findUnique({
+      where: { userId_houseId: { userId: user.id, houseId: invite.houseId } },
+    });
+    if (existingMember?.status === "ACTIVE") {
+      await prisma.houseInvite.update({ where: { id: invite.id }, data: { accepted: true } });
+      throw new Error("You are already part of this house and cannot be added again.");
+    }
     await prisma.$transaction([
       prisma.houseMember.upsert({
         where: { userId_houseId: { userId: user.id, houseId: invite.houseId } },
