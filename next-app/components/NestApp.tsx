@@ -254,15 +254,30 @@ export default function NestApp() {
   function assignmentsForWeek() {
     if (!house) return [];
     const activeMembers = house.members.filter((member) => member.status === "ACTIVE");
-    const list = chores[house.id] || [];
+    const list = [...(chores[house.id] || [])].sort((first, second) => {
+      const difficultyDiff = second.difficulty - first.difficulty;
+      if (difficultyDiff !== 0) return difficultyDiff;
+      return first.name.localeCompare(second.name);
+    });
     if (!activeMembers.length) return [];
     return list
       .map((chore, index) => ({ chore, memberId: activeMembers[(index + choreWeek - 1) % activeMembers.length].id }))
       .sort((first, second) => {
         const firstMember = activeMembers.find((member) => member.id === first.memberId);
         const secondMember = activeMembers.find((member) => member.id === second.memberId);
+        const firstIsCurrentUser = firstMember?.userId === currentUser?.id;
+        const secondIsCurrentUser = secondMember?.userId === currentUser?.id;
+        if (firstIsCurrentUser !== secondIsCurrentUser) return firstIsCurrentUser ? -1 : 1;
         const memberDiff = (firstMember?.name || "").localeCompare(secondMember?.name || "");
         if (memberDiff !== 0) return memberDiff;
+        const colorDiff =
+          colorIndexFromId(firstMember?.userId || firstMember?.id) -
+          colorIndexFromId(secondMember?.userId || secondMember?.id);
+        if (colorDiff !== 0) return colorDiff;
+        const memberOrderDiff =
+          activeMembers.findIndex((member) => member.id === first.memberId) -
+          activeMembers.findIndex((member) => member.id === second.memberId);
+        if (memberOrderDiff !== 0) return memberOrderDiff;
         return first.chore.name.localeCompare(second.chore.name);
       });
   }
