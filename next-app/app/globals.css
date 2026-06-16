@@ -755,6 +755,15 @@ button {
   font-size: 11px;
 }
 
+.expense-disclaimer {
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 0.5px solid var(--border-tertiary);
+  color: var(--text-danger);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
 .agreement-view {
   display: flex;
   flex-direction: column;
