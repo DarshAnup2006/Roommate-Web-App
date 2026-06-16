@@ -1,8 +1,53 @@
 import { getCurrentUser } from "@/lib/auth";
 import { ok, route } from "@/lib/api";
 import { prisma } from "@/lib/prisma";
+import { createHmac, timingSafeEqual } from "crypto";
 
 const MAX_PDF_BYTES = 8 * 1024 * 1024;
+const PDF_VIEW_TOKEN_TTL_MS = 1000 * 60 * 60;
+
+type PdfViewTokenPayload = {
+  userId: string;
+  houseId: string;
+  exp: number;
+};
+
+function secret() {
+  const value = process.env.SESSION_SECRET;
+  if (!value || value.length < 24) throw new Error("SESSION_SECRET must be at least 24 characters");
+  return value;
+}
+
+function base64url(input: string | Buffer) {
+  return Buffer.from(input).toString("base64url");
+}
+
+function sign(payload: string) {
+  return createHmac("sha256", secret()).update(payload).digest("base64url");
+}
+
+function createPdfViewToken(userId: string, houseId: string) {
+  const payload: PdfViewTokenPayload = {
+    userId,
+    houseId,
+    exp: Date.now() + PDF_VIEW_TOKEN_TTL_MS,
+  };
+  const encoded = base64url(JSON.stringify(payload));
+  return `${encoded}.${sign(encoded)}`;
+}
+
+function readPdfViewToken(token?: string | null) {
+  if (!token) return null;
+  const [encoded, signature] = token.split(".");
+  if (!encoded || !signature) return null;
+  const expected = sign(encoded);
+  if (signature.length !== expected.length) return null;
+  const valid = timingSafeEqual(Buffer.from(signature), Buffer.from(expected));
+  if (!valid) return null;
+  const payload = JSON.parse(Buffer.from(encoded, "base64url").toString("utf8")) as PdfViewTokenPayload;
+  if (payload.exp < Date.now()) return null;
+  return payload;
+}
 
 async function ensureMember(userId: string, houseId: string) {
   const member = await prisma.houseMember.findUnique({ where: { userId_houseId: { userId, houseId } } });
@@ -46,17 +91,24 @@ async function agreementResponse(
     fileName: agreement.fileName,
     mimeType: agreement.mimeType,
     dataUrl: `data:${agreement.mimeType};base64,${data.toString("base64")}`,
+    viewUrl: `/api/houses/${agreement.houseId}/agreement?view=1&token=${createPdfViewToken(userId, agreement.houseId)}`,
     canDelete: deleteOwnerId === userId,
   };
 }
 
 export async function GET(request: Request, { params }: { params: { houseId: string } }) {
   return route(async () => {
-    const user = await getCurrentUser();
-    await ensureMember(user.id, params.houseId);
-    const agreement = await prisma.houseAgreement.findUnique({ where: { houseId: params.houseId } });
-    const viewPdf = new URL(request.url).searchParams.get("view") === "1";
+    const url = new URL(request.url);
+    const viewPdf = url.searchParams.get("view") === "1";
     if (viewPdf) {
+      const tokenPayload = readPdfViewToken(url.searchParams.get("token"));
+      let viewerUserId = tokenPayload?.houseId === params.houseId ? tokenPayload.userId : null;
+      if (!viewerUserId) {
+        const user = await getCurrentUser();
+        viewerUserId = user.id;
+      }
+      await ensureMember(viewerUserId, params.houseId);
+      const agreement = await prisma.houseAgreement.findUnique({ where: { houseId: params.houseId } });
       if (!agreement) throw new Error("PDF not found");
       const data = Buffer.from(agreement.data);
       return new Response(data, {
@@ -67,6 +119,9 @@ export async function GET(request: Request, { params }: { params: { houseId: str
         },
       });
     }
+    const user = await getCurrentUser();
+    await ensureMember(user.id, params.houseId);
+    const agreement = await prisma.houseAgreement.findUnique({ where: { houseId: params.houseId } });
     return ok(agreement ? await agreementResponse(agreement, user.id) : null);
   });
 }

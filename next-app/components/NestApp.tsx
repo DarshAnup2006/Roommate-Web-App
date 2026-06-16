@@ -22,7 +22,7 @@ type Txn = {
 type Invite = { id: string; houseId: string; houseName: string; email: string; expiresAt: string };
 type User = { id: string; name: string; email: string };
 type TxnInput = { fromUserId: string; toUserId: string; amount: number; description: string; date: string };
-type AgreementFile = { fileName: string; mimeType: string; dataUrl: string; canDelete: boolean } | null;
+type AgreementFile = { fileName: string; mimeType: string; dataUrl: string; viewUrl: string; canDelete: boolean } | null;
 
 const colors = [
   { bg: "#3B6D11", fg: "#EAF3DE" },
@@ -120,6 +120,7 @@ export default function NestApp() {
   const [groupTxnForm, setGroupTxnForm] = useState({ desc: "", amount: "", date: today(), memberIds: [] as string[], err: "" });
   const [pdfName, setPdfName] = useState<string | null>(null);
   const [pdfUrl, setPdfUrl] = useState<string | null>(null);
+  const [pdfViewUrl, setPdfViewUrl] = useState<string | null>(null);
   const [pdfCanDelete, setPdfCanDelete] = useState(false);
   const [pdfInputKey, setPdfInputKey] = useState(0);
   const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
@@ -134,6 +135,7 @@ export default function NestApp() {
   function setAgreementFile(file: AgreementFile) {
     setPdfName(file?.fileName || null);
     setPdfUrl(file?.dataUrl || null);
+    setPdfViewUrl(file?.viewUrl || null);
     setPdfCanDelete(Boolean(file?.canDelete));
     setPdfInputKey((value) => value + 1);
   }
@@ -743,7 +745,7 @@ export default function NestApp() {
           {pdfName && pdfUrl && (
             <div className="agreement-file-row">
               <div className="agreement-file-name">{pdfName}</div>
-              <a className="open-pdf-link" href={`/api/houses/${house.id}/agreement?view=1`} target="_blank" rel="noreferrer">Open in Browser</a>
+              {pdfViewUrl && <a className="open-pdf-link" href={pdfViewUrl} target="_blank" rel="noreferrer">Open in Browser</a>}
               {pdfCanDelete && <button className="delete-pdf-btn" onClick={deletePdf}>Delete PDF</button>}
             </div>
           )}
