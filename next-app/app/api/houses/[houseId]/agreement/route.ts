@@ -1,7 +1,7 @@
 import { getCurrentUser } from "@/lib/auth";
 import { ok, route } from "@/lib/api";
 import { prisma } from "@/lib/prisma";
-import { inflateSync } from "zlib";
+import pdfParse from "pdf-parse/lib/pdf-parse";
 
 const MAX_PDF_BYTES = 8 * 1024 * 1024;
 
@@ -37,79 +37,31 @@ async function getAgreementDeleteOwner(houseId: string, uploaderId?: string | nu
   return sortedMembers[0]?.userId || null;
 }
 
-function decodePdfString(value: string) {
+const UNREADABLE_PDF_TEXT = "TEXT COULD NOT BE EXTRACTED FROM THIS PDF. THE FILE MAY BE SCANNED OR IMAGE-BASED.";
+
+function normalizeAgreementText(value: string) {
   return value
-    .replace(/\\([nrtbf()\\])/g, (_match, escape) => {
-      const escapes: Record<string, string> = { n: "\n", r: "\r", t: "\t", b: "\b", f: "\f", "(": "(", ")": ")", "\\": "\\" };
-      return escapes[escape] || escape;
-    })
-    .replace(/\\([0-7]{1,3})/g, (_match, octal) => String.fromCharCode(parseInt(octal, 8)));
-}
-
-function decodePdfHex(value: string) {
-  const clean = value.replace(/\s/g, "");
-  let text = "";
-  for (let index = 0; index < clean.length - 1; index += 2) {
-    const code = parseInt(clean.slice(index, index + 2), 16);
-    if (Number.isFinite(code) && code > 0) text += String.fromCharCode(code);
-  }
-  return text;
-}
-
-function extractPdfText(data: Buffer) {
-  const pdf = data.toString("latin1");
-  const chunks: string[] = [];
-  const streamRegex = /<<(?:.|\r|\n)*?>>\s*stream\r?\n?([\s\S]*?)\r?\n?endstream/g;
-  let streamMatch: RegExpExecArray | null;
-
-  while ((streamMatch = streamRegex.exec(pdf))) {
-    const dictionary = streamMatch[0].slice(0, streamMatch[0].indexOf("stream"));
-    let streamData = Buffer.from(streamMatch[1], "latin1");
-    if (/\/FlateDecode\b/.test(dictionary)) {
-      try {
-        streamData = inflateSync(streamData);
-      } catch {
-        continue;
-      }
-    }
-
-    const streamText = streamData.toString("latin1");
-    const textBlocks = streamText.match(/BT[\s\S]*?ET/g) || [];
-    for (const block of textBlocks) {
-      const lines: string[] = [];
-      const tokenRegex = /\((?:\\.|[^\\)])*\)|<([0-9A-Fa-f\s]+)>|T\*|['"]/g;
-      let currentLine = "";
-      let tokenMatch: RegExpExecArray | null;
-
-      while ((tokenMatch = tokenRegex.exec(block))) {
-        const token = tokenMatch[0];
-        if (token === "T*" || token === "'" || token === "\"") {
-          if (currentLine.trim()) lines.push(currentLine.trim());
-          currentLine = "";
-          continue;
-        }
-        if (token.startsWith("(")) {
-          currentLine += decodePdfString(token.slice(1, -1));
-          continue;
-        }
-        if (token.startsWith("<") && token.endsWith(">")) {
-          currentLine += decodePdfHex(token.slice(1, -1));
-        }
-      }
-
-      if (currentLine.trim()) lines.push(currentLine.trim());
-      if (lines.length) chunks.push(lines.join("\n"));
-    }
-  }
-
-  const text = chunks
-    .join("\n\n")
     .replace(/[^\S\r\n]+/g, " ")
     .replace(/\n{3,}/g, "\n\n")
     .trim()
     .toUpperCase();
+}
 
-  return text || "TEXT COULD NOT BE EXTRACTED FROM THIS PDF. THE FILE MAY BE SCANNED OR IMAGE-BASED.";
+function hasReadableAgreementText(value?: string | null) {
+  if (!value || value === UNREADABLE_PDF_TEXT) return false;
+  const readableChars = value.match(/[A-Z0-9\s.,;:'"()/$%&!?-]/gi)?.length || 0;
+  const letterChars = value.match(/[A-Z]/gi)?.length || 0;
+  return letterChars >= 20 && readableChars / value.length > 0.75;
+}
+
+async function extractPdfText(data: Buffer) {
+  try {
+    const result = await pdfParse(data);
+    const text = normalizeAgreementText(result.text || "");
+    return hasReadableAgreementText(text) ? text : UNREADABLE_PDF_TEXT;
+  } catch {
+    return UNREADABLE_PDF_TEXT;
+  }
 }
 
 async function agreementResponse(
@@ -118,10 +70,11 @@ async function agreementResponse(
 ) {
   const data = Buffer.from(agreement.data);
   const deleteOwnerId = await getAgreementDeleteOwner(agreement.houseId, agreement.uploaderId);
+  const text = hasReadableAgreementText(agreement.text) ? agreement.text : await extractPdfText(data);
   return {
     fileName: agreement.fileName,
     mimeType: agreement.mimeType,
-    text: agreement.text || extractPdfText(data),
+    text,
     canDelete: deleteOwnerId === userId,
   };
 }
@@ -131,7 +84,16 @@ export async function GET(_request: Request, { params }: { params: { houseId: st
     const user = await getCurrentUser();
     await ensureMember(user.id, params.houseId);
     const agreement = await prisma.houseAgreement.findUnique({ where: { houseId: params.houseId } });
-    return ok(agreement ? await agreementResponse(agreement, user.id) : null);
+    if (!agreement) return ok(null);
+    if (!hasReadableAgreementText(agreement.text)) {
+      const text = await extractPdfText(Buffer.from(agreement.data));
+      const updatedAgreement = await prisma.houseAgreement.update({
+        where: { houseId: params.houseId },
+        data: { text },
+      });
+      return ok(await agreementResponse(updatedAgreement, user.id));
+    }
+    return ok(await agreementResponse(agreement, user.id));
   });
 }
 
@@ -149,7 +111,7 @@ export async function POST(request: Request, { params }: { params: { houseId: st
     const data = Buffer.from(base64, "base64");
     if (!data.length) throw new Error("PDF file is required");
     if (data.length > MAX_PDF_BYTES) throw new Error("PDF must be 8 MB or smaller");
-    const text = extractPdfText(data);
+    const text = await extractPdfText(data);
 
     const agreement = await prisma.houseAgreement.upsert({
       where: { houseId: params.houseId },
