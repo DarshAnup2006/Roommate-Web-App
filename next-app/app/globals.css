@@ -808,6 +808,41 @@ button {
   white-space: pre-wrap;
 }
 
+.pdf-file-preview {
+  height: clamp(260px, 42dvh, 420px);
+  padding: 0;
+  overflow: auto;
+  background: var(--bg-primary);
+}
+
+.pdf-file-preview iframe {
+  width: 100%;
+  min-height: 100%;
+  height: 620px;
+  display: block;
+  border: 0;
+}
+
+.agreement-preview-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 8px;
+}
+
+.agreement-preview-head .sec-label {
+  margin-bottom: 0;
+}
+
+.delete-pdf-btn {
+  border: 0;
+  background: transparent;
+  color: var(--text-danger);
+  font-size: 12px;
+  font-weight: 500;
+}
+
 .house-card {
   padding: 13px 14px;
 }

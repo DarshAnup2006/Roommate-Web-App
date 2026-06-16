@@ -118,6 +118,8 @@ export default function NestApp() {
   const [expenseMode, setExpenseMode] = useState<"single" | "group">("single");
   const [groupTxnForm, setGroupTxnForm] = useState({ desc: "", amount: "", date: today(), memberIds: [] as string[], err: "" });
   const [pdfName, setPdfName] = useState<string | null>(null);
+  const [pdfUrl, setPdfUrl] = useState<string | null>(null);
+  const [pdfInputKey, setPdfInputKey] = useState(0);
   const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
   const [choreToDelete, setChoreToDelete] = useState<Chore | null>(null);
   const [memberToRemove, setMemberToRemove] = useState<Member | null>(null);
@@ -219,6 +221,12 @@ export default function NestApp() {
     if (page === "app" && currentUser) void loadApp();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [page, currentUser]);
+
+  useEffect(() => {
+    return () => {
+      if (pdfUrl) URL.revokeObjectURL(pdfUrl);
+    };
+  }, [pdfUrl]);
 
   const visibleWeeks = useMemo(() => {
     const total = activeHouse ? numWeeks[activeHouse] || 3 : 3;
@@ -680,7 +688,41 @@ export default function NestApp() {
   }
 
   function renderAgreement() {
-    return <div className="agreement-view"><div className="card"><div className="card-title">Housing Agreement</div><label className="upload-zone"><div className="upload-file-mark">PDF</div><div style={{ fontSize: 13, color: "var(--text-secondary)" }}>{pdfName || "Tap to upload signed agreement (PDF)"}</div><input type="file" accept=".pdf" hidden onChange={(event) => setPdfName(event.target.files?.[0]?.name || null)} /></label></div></div>;
+    function handlePdfUpload(file?: File) {
+      if (pdfUrl) URL.revokeObjectURL(pdfUrl);
+      if (!file) {
+        setPdfName(null);
+        setPdfUrl(null);
+        setPdfInputKey((value) => value + 1);
+        return;
+      }
+      setPdfName(file.name);
+      setPdfUrl(URL.createObjectURL(file));
+    }
+
+    return (
+      <div className="agreement-view">
+        <div className="card">
+          <div className="card-title">Housing Agreement</div>
+          <label className="upload-zone">
+            <div className="upload-file-mark">PDF</div>
+            <div style={{ fontSize: 13, color: "var(--text-secondary)" }}>{pdfName || "Tap to upload signed agreement (PDF)"}</div>
+            <input key={pdfInputKey} type="file" accept=".pdf" hidden onChange={(event) => handlePdfUpload(event.target.files?.[0])} />
+          </label>
+        </div>
+        {pdfUrl && (
+          <div className="card">
+            <div className="agreement-preview-head">
+              <div className="sec-label">{pdfName ? `Preview - ${pdfName}` : "PDF preview"}</div>
+              <button className="delete-pdf-btn" onClick={() => handlePdfUpload(undefined)}>Delete PDF</button>
+            </div>
+            <div className="pdf-preview pdf-file-preview">
+              <iframe title="Housing agreement preview" src={pdfUrl} />
+            </div>
+          </div>
+        )}
+      </div>
+    );
   }
 
   function renderHouse() {
