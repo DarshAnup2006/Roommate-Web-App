@@ -772,7 +772,7 @@ button {
 
 .upload-zone {
   display: block;
-  margin-bottom: 14px;
+  margin-bottom: 10px;
   padding: 28px;
   border: 1.5px dashed var(--border-secondary);
   border-radius: var(--radius-lg);
@@ -821,6 +821,34 @@ button {
   height: 620px;
   display: block;
   border: 0;
+}
+
+.agreement-file-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 2px 0;
+}
+
+.agreement-file-name {
+  min-width: 0;
+  color: var(--text-primary);
+  font-size: 13px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.agreement-text-preview {
+  height: clamp(260px, 42dvh, 420px);
+  padding: 18px;
+  background: var(--bg-primary);
+  color: #000;
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.85;
+  text-decoration-thickness: 1px;
 }
 
 .agreement-preview-head {
