@@ -173,14 +173,19 @@ export default function NestApp() {
     }));
   }
 
-  async function loadApp() {
+  async function loadApp(preferredHouseId?: string) {
     setLoading(true);
     setAppErr("");
     try {
       const [houseData, inviteData] = await Promise.all([api<House[]>("/api/houses"), api<Invite[]>("/api/invites")]);
       setHouses(houseData);
       setInvites(inviteData);
-      const nextActive = activeHouse && houseData.some((item) => item.id === activeHouse) ? activeHouse : houseData[0]?.id || null;
+      const nextActive =
+        preferredHouseId && houseData.some((item) => item.id === preferredHouseId)
+          ? preferredHouseId
+          : activeHouse && houseData.some((item) => item.id === activeHouse)
+            ? activeHouse
+            : houseData[0]?.id || null;
       setActiveHouse(nextActive);
       setNumWeeks((prev) => Object.fromEntries(houseData.map((item) => [item.id, prev[item.id] || 3])));
       if (nextActive) await loadHouseData(nextActive, houseData);
@@ -301,8 +306,11 @@ export default function NestApp() {
     if (!modal) return;
     try {
       setModalErr("");
+      let preferredHouseId: string | undefined;
       if (modal === "create-house" && modalInput.trim()) {
-        await api("/api/houses", { method: "POST", body: JSON.stringify({ name: modalInput.trim() }) });
+        const createdHouse = await api<House>("/api/houses", { method: "POST", body: JSON.stringify({ name: modalInput.trim() }) });
+        preferredHouseId = createdHouse.id;
+        setActiveHouse(createdHouse.id);
         setTabState("chores");
       }
       if (modal === "add-member" && house && modalInput.trim()) {
@@ -324,7 +332,7 @@ export default function NestApp() {
       }
       setModal(null);
       setModalInput("");
-      await loadApp();
+      await loadApp(preferredHouseId);
     } catch (error) {
       if (modal === "add-member") setModalErr(error instanceof Error ? error.message : "Action failed");
       else setAppErr(error instanceof Error ? error.message : "Action failed");
