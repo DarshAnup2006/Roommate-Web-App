@@ -22,7 +22,7 @@ type Txn = {
 type Invite = { id: string; houseId: string; houseName: string; email: string; expiresAt: string };
 type User = { id: string; name: string; email: string };
 type TxnInput = { fromUserId: string; toUserId: string; amount: number; description: string; date: string };
-type AgreementFile = { fileName: string; mimeType: string; text: string; canDelete: boolean } | null;
+type AgreementFile = { fileName: string; mimeType: string; dataUrl: string; canDelete: boolean } | null;
 
 const colors = [
   { bg: "#3B6D11", fg: "#EAF3DE" },
@@ -90,31 +90,6 @@ function normalizedAmount(value: number) {
   return Math.round(value * 100) / 100;
 }
 
-function agreementLineType(line: string, index: number) {
-  const trimmed = line.trim();
-  if (!trimmed) return "space";
-  if (trimmed.startsWith("TEXT COULD NOT BE EXTRACTED")) return "notice";
-  if (index === 0 && trimmed.length <= 90) return "title";
-  if (/^(ARTICLE|SECTION|CLAUSE|TERM)\s+[\dIVXLC]+/.test(trimmed)) return "heading";
-  if (/^\d+(\.\d+)*[.)]\s+/.test(trimmed)) return "clause";
-  if (/^[A-Z][A-Z\s,&/-]{4,}:$/.test(trimmed)) return "heading";
-  if (trimmed.length <= 48 && /^[A-Z0-9\s,&/-]+$/.test(trimmed)) return "heading";
-  return "paragraph";
-}
-
-function renderAgreementLine(line: string) {
-  const colonIndex = line.indexOf(":");
-  if (colonIndex > 0 && colonIndex <= 34) {
-    return (
-      <>
-        <strong>{line.slice(0, colonIndex + 1)}</strong>
-        {line.slice(colonIndex + 1)}
-      </>
-    );
-  }
-  return line;
-}
-
 export default function NestApp() {
   const [page, setPage] = useState<"login" | "app">("login");
   const [authTab, setAuthTab] = useState<AuthTab>("login");
@@ -144,7 +119,7 @@ export default function NestApp() {
   const [expenseMode, setExpenseMode] = useState<"single" | "group">("single");
   const [groupTxnForm, setGroupTxnForm] = useState({ desc: "", amount: "", date: today(), memberIds: [] as string[], err: "" });
   const [pdfName, setPdfName] = useState<string | null>(null);
-  const [pdfText, setPdfText] = useState<string | null>(null);
+  const [pdfUrl, setPdfUrl] = useState<string | null>(null);
   const [pdfCanDelete, setPdfCanDelete] = useState(false);
   const [pdfInputKey, setPdfInputKey] = useState(0);
   const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
@@ -158,7 +133,7 @@ export default function NestApp() {
 
   function setAgreementFile(file: AgreementFile) {
     setPdfName(file?.fileName || null);
-    setPdfText(file?.text || null);
+    setPdfUrl(file?.dataUrl || null);
     setPdfCanDelete(Boolean(file?.canDelete));
     setPdfInputKey((value) => value + 1);
   }
@@ -728,18 +703,6 @@ export default function NestApp() {
   }
 
   function renderAgreement() {
-    function renderAgreementPreview(text: string) {
-      const lines = text.split(/\n+/).map((line) => line.trim()).filter(Boolean);
-      return lines.map((line, index) => {
-        const type = agreementLineType(line, index);
-        return (
-          <div className={`agreement-doc-line ${type}`} key={`${line}-${index}`}>
-            {renderAgreementLine(line)}
-          </div>
-        );
-      });
-    }
-
     async function handlePdfUpload(file?: File) {
       if (!house) return;
       if (!file) {
@@ -782,13 +745,13 @@ export default function NestApp() {
             </div>
           )}
         </div>
-        {pdfText && (
+        {pdfUrl && (
           <div className="card">
             <div className="agreement-preview-head">
-              <div className="sec-label">Agreement Text Preview</div>
+              <div className="sec-label">PDF Preview</div>
             </div>
-            <div className="pdf-preview agreement-text-preview">
-              {renderAgreementPreview(pdfText)}
+            <div className="pdf-preview pdf-file-preview">
+              <iframe title="Housing agreement preview" src={pdfUrl} />
             </div>
           </div>
         )}
