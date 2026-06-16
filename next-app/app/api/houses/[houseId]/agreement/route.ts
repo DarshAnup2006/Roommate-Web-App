@@ -40,8 +40,16 @@ async function getAgreementDeleteOwner(houseId: string, uploaderId?: string | nu
 const UNREADABLE_PDF_TEXT = "TEXT COULD NOT BE EXTRACTED FROM THIS PDF. THE FILE MAY BE SCANNED OR IMAGE-BASED.";
 
 function normalizeAgreementText(value: string) {
-  return value
-    .replace(/[^\S\r\n]+/g, " ")
+  const lines = value
+    .replace(/\r/g, "\n")
+    .split("\n")
+    .map((line) => line.replace(/[^\S\r\n]+/g, " ").trim())
+    .filter(Boolean);
+
+  return lines
+    .join("\n")
+    .replace(/\n(?=\d+\.\s)/g, "\n\n")
+    .replace(/\n(?=[A-Z][A-Z\s]{8,}:?$)/g, "\n\n")
     .replace(/\n{3,}/g, "\n\n")
     .trim()
     .toUpperCase();
