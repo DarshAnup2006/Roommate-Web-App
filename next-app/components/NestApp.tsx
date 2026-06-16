@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { AGREEMENT_TEMPLATE } from "@/lib/template";
 
 type Tab = "chores" | "expenses" | "agreement" | "house";
 type AuthTab = "login" | "signup";
@@ -612,6 +611,7 @@ export default function NestApp() {
 
   function renderExpenses() {
     if (!house || !me) return null;
+    const disclaimer = <p className="expense-disclaimer"><strong>Disclaimer:</strong> Use Expenses to keep shared costs organized and transparent. Please double-check entries with your roommates before paying or marking anything as paid. Nest helps track information but does not verify expenses, transfer money, or take responsibility for payment disputes.</p>;
     if (selectedMember) {
       const member = house.members.find((item) => item.id === selectedMember);
       if (!member) return null;
@@ -627,6 +627,7 @@ export default function NestApp() {
             {expenseErr && <div className="modal-err">{expenseErr}</div>}
             {rows.length === 0 && <p style={{ fontSize: 13, color: "var(--text-secondary)" }}>No transactions yet.</p>}
             {rows.map((txn) => <TxnRow key={txn.id} txn={txn} member={member} />)}
+            {disclaimer}
           </div>
         </>
       );
@@ -645,6 +646,7 @@ export default function NestApp() {
             </div>
           );
         })}
+        {disclaimer}
       </div>
     );
   }
@@ -670,15 +672,7 @@ export default function NestApp() {
   }
 
   function renderAgreement() {
-    function downloadTemplate() {
-      const url = URL.createObjectURL(new Blob([AGREEMENT_TEMPLATE], { type: "text/plain;charset=utf-8" }));
-      const link = document.createElement("a");
-      link.href = url;
-      link.download = "housing_agreement_template.txt";
-      link.click();
-      URL.revokeObjectURL(url);
-    }
-    return <div className="agreement-view"><div className="card"><div className="card-title">Housing Agreement</div><button className="btn-green" style={{ marginBottom: 12 }} onClick={downloadTemplate}>Download template</button><label className="upload-zone"><div className="upload-file-mark">PDF</div><div style={{ fontSize: 13, color: "var(--text-secondary)" }}>{pdfName || "Tap to upload signed agreement (PDF)"}</div><input type="file" accept=".pdf" hidden onChange={(event) => setPdfName(event.target.files?.[0]?.name || null)} /></label></div><div className="card"><div className="sec-label">{pdfName ? `Preview - ${pdfName}` : "Template preview"}</div><div className="pdf-preview">{AGREEMENT_TEMPLATE}</div></div></div>;
+    return <div className="agreement-view"><div className="card"><div className="card-title">Housing Agreement</div><label className="upload-zone"><div className="upload-file-mark">PDF</div><div style={{ fontSize: 13, color: "var(--text-secondary)" }}>{pdfName || "Tap to upload signed agreement (PDF)"}</div><input type="file" accept=".pdf" hidden onChange={(event) => setPdfName(event.target.files?.[0]?.name || null)} /></label></div></div>;
   }
 
   function renderHouse() {
