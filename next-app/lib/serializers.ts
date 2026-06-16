@@ -13,6 +13,7 @@ export function houseResponse(house: House & { members: (HouseMember & { user: U
   return {
     id: house.id,
     name: house.name,
+    choreWeeks: house.choreWeeks,
     creatorId: house.creatorId,
     members: house.members.map((member) => ({
       id: member.id,

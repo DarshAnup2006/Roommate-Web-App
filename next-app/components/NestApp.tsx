@@ -5,7 +5,7 @@ import { useEffect, useMemo, useState } from "react";
 type Tab = "chores" | "expenses" | "agreement" | "house";
 type AuthTab = "login" | "signup";
 type Member = { id: string; userId: string; name: string; email: string; status: string; role: string; isCreator: boolean };
-type House = { id: string; name: string; creatorId: string; members: Member[] };
+type House = { id: string; name: string; choreWeeks: number; creatorId: string; members: Member[] };
 type Chore = { id: string; name: string; difficulty: number; doneByWeek: Record<number, string[]> };
 type Txn = {
   id: string;
@@ -212,7 +212,7 @@ export default function NestApp() {
             ? activeHouse
             : houseData[0]?.id || null;
       setActiveHouse(nextActive);
-      setNumWeeks((prev) => Object.fromEntries(houseData.map((item) => [item.id, prev[item.id] || 3])));
+      setNumWeeks(Object.fromEntries(houseData.map((item) => [item.id, item.choreWeeks || 3])));
       if (nextActive) await loadHouseData(nextActive, houseData);
     } catch (error) {
       setAppErr(error instanceof Error ? error.message : "Could not load app");
@@ -256,7 +256,15 @@ export default function NestApp() {
     const activeMembers = house.members.filter((member) => member.status === "ACTIVE");
     const list = chores[house.id] || [];
     if (!activeMembers.length) return [];
-    return list.map((chore, index) => ({ chore, memberId: activeMembers[(index + choreWeek - 1) % activeMembers.length].id }));
+    return list
+      .map((chore, index) => ({ chore, memberId: activeMembers[(index + choreWeek - 1) % activeMembers.length].id }))
+      .sort((first, second) => {
+        const firstMember = activeMembers.find((member) => member.id === first.memberId);
+        const secondMember = activeMembers.find((member) => member.id === second.memberId);
+        const memberDiff = (firstMember?.name || "").localeCompare(secondMember?.name || "");
+        if (memberDiff !== 0) return memberDiff;
+        return first.chore.name.localeCompare(second.chore.name);
+      });
   }
 
   function netBal(a: string, b: string) {
@@ -351,6 +359,10 @@ export default function NestApp() {
       }
       if (modal === "set-weeks" && activeHouse) {
         const value = Math.max(1, Math.min(52, Number(modalInput || 3)));
+        await api<House>(`/api/houses/${activeHouse}`, {
+          method: "PATCH",
+          body: JSON.stringify({ choreWeeks: value }),
+        });
         setNumWeeks((prev) => ({ ...prev, [activeHouse]: value }));
         setWeekPage(0);
         setChoreWeek(1);
