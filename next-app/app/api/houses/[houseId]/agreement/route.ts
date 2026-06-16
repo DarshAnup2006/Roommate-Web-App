@@ -50,11 +50,23 @@ async function agreementResponse(
   };
 }
 
-export async function GET(_request: Request, { params }: { params: { houseId: string } }) {
+export async function GET(request: Request, { params }: { params: { houseId: string } }) {
   return route(async () => {
     const user = await getCurrentUser();
     await ensureMember(user.id, params.houseId);
     const agreement = await prisma.houseAgreement.findUnique({ where: { houseId: params.houseId } });
+    const viewPdf = new URL(request.url).searchParams.get("view") === "1";
+    if (viewPdf) {
+      if (!agreement) throw new Error("PDF not found");
+      const data = Buffer.from(agreement.data);
+      return new Response(data, {
+        headers: {
+          "Content-Type": agreement.mimeType,
+          "Content-Disposition": `inline; filename="${agreement.fileName.replace(/"/g, "")}"`,
+          "Cache-Control": "private, no-store",
+        },
+      });
+    }
     return ok(agreement ? await agreementResponse(agreement, user.id) : null);
   });
 }
