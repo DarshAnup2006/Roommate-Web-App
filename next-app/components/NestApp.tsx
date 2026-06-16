@@ -90,6 +90,31 @@ function normalizedAmount(value: number) {
   return Math.round(value * 100) / 100;
 }
 
+function agreementLineType(line: string, index: number) {
+  const trimmed = line.trim();
+  if (!trimmed) return "space";
+  if (trimmed.startsWith("TEXT COULD NOT BE EXTRACTED")) return "notice";
+  if (index === 0 && trimmed.length <= 90) return "title";
+  if (/^(ARTICLE|SECTION|CLAUSE|TERM)\s+[\dIVXLC]+/.test(trimmed)) return "heading";
+  if (/^\d+(\.\d+)*[.)]\s+/.test(trimmed)) return "clause";
+  if (/^[A-Z][A-Z\s,&/-]{4,}:$/.test(trimmed)) return "heading";
+  if (trimmed.length <= 48 && /^[A-Z0-9\s,&/-]+$/.test(trimmed)) return "heading";
+  return "paragraph";
+}
+
+function renderAgreementLine(line: string) {
+  const colonIndex = line.indexOf(":");
+  if (colonIndex > 0 && colonIndex <= 34) {
+    return (
+      <>
+        <strong>{line.slice(0, colonIndex + 1)}</strong>
+        {line.slice(colonIndex + 1)}
+      </>
+    );
+  }
+  return line;
+}
+
 export default function NestApp() {
   const [page, setPage] = useState<"login" | "app">("login");
   const [authTab, setAuthTab] = useState<AuthTab>("login");
@@ -703,6 +728,18 @@ export default function NestApp() {
   }
 
   function renderAgreement() {
+    function renderAgreementPreview(text: string) {
+      const lines = text.split(/\n+/).map((line) => line.trim()).filter(Boolean);
+      return lines.map((line, index) => {
+        const type = agreementLineType(line, index);
+        return (
+          <div className={`agreement-doc-line ${type}`} key={`${line}-${index}`}>
+            {renderAgreementLine(line)}
+          </div>
+        );
+      });
+    }
+
     async function handlePdfUpload(file?: File) {
       if (!house) return;
       if (!file) {
@@ -751,7 +788,7 @@ export default function NestApp() {
               <div className="sec-label">Agreement Text Preview</div>
             </div>
             <div className="pdf-preview agreement-text-preview">
-              {pdfText}
+              {renderAgreementPreview(pdfText)}
             </div>
           </div>
         )}
