@@ -808,25 +808,11 @@ button {
   white-space: pre-wrap;
 }
 
-.pdf-file-preview {
-  height: clamp(260px, 42dvh, 420px);
-  padding: 0;
-  overflow: auto;
-  background: var(--bg-primary);
-}
-
-.pdf-file-preview iframe {
-  width: 100%;
-  min-height: 100%;
-  height: 620px;
-  display: block;
-  border: 0;
-}
-
 .agreement-file-row {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-start;
+  flex-wrap: wrap;
   gap: 12px;
   padding: 10px 2px 0;
 }
@@ -837,6 +823,19 @@ button {
   font-size: 13px;
   font-weight: 600;
   overflow-wrap: anywhere;
+}
+
+.open-pdf-link {
+  border: 0;
+  background: transparent;
+  color: var(--green);
+  font-size: 12px;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.open-pdf-link:hover {
+  text-decoration: underline;
 }
 
 .agreement-preview-head {

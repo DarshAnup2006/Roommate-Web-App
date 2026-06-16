@@ -733,28 +733,21 @@ export default function NestApp() {
       <div className="agreement-view">
         <div className="card">
           <div className="card-title">Housing Agreement</div>
-          <label className="upload-zone">
-            <div className="upload-file-mark">PDF</div>
-            <div style={{ fontSize: 13, color: "var(--text-secondary)" }}>Tap to upload signed agreement (PDF)</div>
-            <input key={pdfInputKey} type="file" accept=".pdf" hidden onChange={(event) => handlePdfUpload(event.target.files?.[0])} />
-          </label>
-          {pdfName && (
+          {!pdfUrl && (
+            <label className="upload-zone">
+              <div className="upload-file-mark">PDF</div>
+              <div style={{ fontSize: 13, color: "var(--text-secondary)" }}>Tap to upload signed agreement (PDF)</div>
+              <input key={pdfInputKey} type="file" accept=".pdf" hidden onChange={(event) => handlePdfUpload(event.target.files?.[0])} />
+            </label>
+          )}
+          {pdfName && pdfUrl && (
             <div className="agreement-file-row">
               <div className="agreement-file-name">{pdfName}</div>
+              <a className="open-pdf-link" href={pdfUrl} target="_blank" rel="noreferrer">Open in Browser</a>
               {pdfCanDelete && <button className="delete-pdf-btn" onClick={deletePdf}>Delete PDF</button>}
             </div>
           )}
         </div>
-        {pdfUrl && (
-          <div className="card">
-            <div className="agreement-preview-head">
-              <div className="sec-label">PDF Preview</div>
-            </div>
-            <div className="pdf-preview pdf-file-preview">
-              <iframe title="Housing agreement preview" src={pdfUrl} />
-            </div>
-          </div>
-        )}
       </div>
     );
   }
