@@ -22,6 +22,7 @@ type Txn = {
 type Invite = { id: string; houseId: string; houseName: string; email: string; expiresAt: string };
 type User = { id: string; name: string; email: string };
 type TxnInput = { fromUserId: string; toUserId: string; amount: number; description: string; date: string };
+type AgreementFile = { fileName: string; mimeType: string; dataUrl: string; canDelete: boolean } | null;
 
 const colors = [
   { bg: "#3B6D11", fg: "#EAF3DE" },
@@ -119,6 +120,7 @@ export default function NestApp() {
   const [groupTxnForm, setGroupTxnForm] = useState({ desc: "", amount: "", date: today(), memberIds: [] as string[], err: "" });
   const [pdfName, setPdfName] = useState<string | null>(null);
   const [pdfUrl, setPdfUrl] = useState<string | null>(null);
+  const [pdfCanDelete, setPdfCanDelete] = useState(false);
   const [pdfInputKey, setPdfInputKey] = useState(0);
   const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
   const [choreToDelete, setChoreToDelete] = useState<Chore | null>(null);
@@ -129,6 +131,23 @@ export default function NestApp() {
   const me = house?.members.find((member) => member.userId === currentUser?.id);
   const googleClientId = process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID || "";
 
+  function setAgreementFile(file: AgreementFile) {
+    setPdfName(file?.fileName || null);
+    setPdfUrl(file?.dataUrl || null);
+    setPdfCanDelete(Boolean(file?.canDelete));
+    setPdfInputKey((value) => value + 1);
+  }
+
+  function arrayBufferToBase64(buffer: ArrayBuffer) {
+    const bytes = new Uint8Array(buffer);
+    let binary = "";
+    const chunkSize = 0x8000;
+    for (let index = 0; index < bytes.length; index += chunkSize) {
+      binary += String.fromCharCode(...bytes.subarray(index, index + chunkSize));
+    }
+    return window.btoa(binary);
+  }
+
   function setTab(next: Tab) {
     setTabState(next);
     setSelectedMember(null);
@@ -137,10 +156,12 @@ export default function NestApp() {
   }
 
   async function loadHouseData(houseId: string, sourceHouses = houses) {
-    const [rawChores, rawTxns] = await Promise.all([
+    const [rawChores, rawTxns, agreement] = await Promise.all([
       api<any[]>(`/api/houses/${houseId}/chores`),
       api<any[]>(`/api/houses/${houseId}/transactions`),
+      api<AgreementFile>(`/api/houses/${houseId}/agreement`),
     ]);
+    setAgreementFile(agreement);
     const currentHouse = sourceHouses.find((item) => item.id === houseId) || house;
     setChores((prev) => ({
       ...prev,
@@ -221,12 +242,6 @@ export default function NestApp() {
     if (page === "app" && currentUser) void loadApp();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [page, currentUser]);
-
-  useEffect(() => {
-    return () => {
-      if (pdfUrl) URL.revokeObjectURL(pdfUrl);
-    };
-  }, [pdfUrl]);
 
   const visibleWeeks = useMemo(() => {
     const total = activeHouse ? numWeeks[activeHouse] || 3 : 3;
@@ -688,16 +703,30 @@ export default function NestApp() {
   }
 
   function renderAgreement() {
-    function handlePdfUpload(file?: File) {
-      if (pdfUrl) URL.revokeObjectURL(pdfUrl);
+    async function handlePdfUpload(file?: File) {
+      if (!house) return;
       if (!file) {
-        setPdfName(null);
-        setPdfUrl(null);
-        setPdfInputKey((value) => value + 1);
+        setAgreementFile(null);
         return;
       }
-      setPdfName(file.name);
-      setPdfUrl(URL.createObjectURL(file));
+      try {
+        setAppErr("");
+        const data = arrayBufferToBase64(await file.arrayBuffer());
+        const agreement = await api<AgreementFile>(`/api/houses/${house.id}/agreement`, {
+          method: "POST",
+          body: JSON.stringify({ fileName: file.name, mimeType: file.type || "application/pdf", data }),
+        });
+        setAgreementFile(agreement);
+      } catch (error) {
+        setAppErr(error instanceof Error ? error.message : "Could not upload PDF");
+        setPdfInputKey((value) => value + 1);
+      }
+    }
+
+    async function deletePdf() {
+      if (!house) return;
+      await api(`/api/houses/${house.id}/agreement`, { method: "DELETE" });
+      setAgreementFile(null);
     }
 
     return (
@@ -714,7 +743,7 @@ export default function NestApp() {
           <div className="card">
             <div className="agreement-preview-head">
               <div className="sec-label">{pdfName ? `Preview - ${pdfName}` : "PDF preview"}</div>
-              <button className="delete-pdf-btn" onClick={() => handlePdfUpload(undefined)}>Delete PDF</button>
+              {pdfCanDelete && <button className="delete-pdf-btn" onClick={deletePdf}>Delete PDF</button>}
             </div>
             <div className="pdf-preview pdf-file-preview">
               <iframe title="Housing agreement preview" src={pdfUrl} />

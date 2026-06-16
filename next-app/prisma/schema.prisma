@@ -18,6 +18,7 @@ model User {
 
   memberships  HouseMember[]
   createdHouses House[] @relation("HouseCreator")
+  uploadedAgreements HouseAgreement[] @relation("AgreementUploader")
   completions  ChoreCompletion[]
   fromTxns     Transaction[] @relation("FromUser")
   toTxns       Transaction[] @relation("ToUser")
@@ -36,6 +37,7 @@ model House {
   invites  HouseInvite[]
   chores   Chore[]
   txns     Transaction[]
+  agreement HouseAgreement?
 }
 
 model HouseMember {
@@ -124,4 +126,19 @@ model TransactionHidden {
 
   @@unique([userId, transactionId])
   @@index([userId])
+}
+
+model HouseAgreement {
+  id        String   @id @default(cuid())
+  fileName  String
+  mimeType  String
+  data      Bytes
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  houseId String @unique
+  house   House  @relation(fields: [houseId], references: [id], onDelete: Cascade)
+
+  uploaderId String?
+  uploader   User? @relation("AgreementUploader", fields: [uploaderId], references: [id], onDelete: SetNull)
 }
