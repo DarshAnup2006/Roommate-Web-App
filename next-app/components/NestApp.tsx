@@ -743,7 +743,7 @@ export default function NestApp() {
           {pdfName && pdfUrl && (
             <div className="agreement-file-row">
               <div className="agreement-file-name">{pdfName}</div>
-              <a className="open-pdf-link" href={pdfUrl} target="_blank" rel="noreferrer">Open in Browser</a>
+              <a className="open-pdf-link" href={`/api/houses/${house.id}/agreement?view=1`} target="_blank" rel="noreferrer">Open in Browser</a>
               {pdfCanDelete && <button className="delete-pdf-btn" onClick={deletePdf}>Delete PDF</button>}
             </div>
           )}
