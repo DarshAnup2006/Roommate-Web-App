@@ -225,6 +225,14 @@ button {
   text-align: left;
 }
 
+.difficulty-number-line span:nth-child(2) {
+  transform: translateX(-8%);
+}
+
+.difficulty-number-line span:nth-child(4) {
+  transform: translateX(8%);
+}
+
 .difficulty-number-line span:last-child {
   text-align: right;
 }
