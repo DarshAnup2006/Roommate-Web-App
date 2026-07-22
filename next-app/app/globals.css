@@ -209,8 +209,8 @@ button {
 }
 
 .difficulty-number-line {
-  display: grid;
-  grid-template-columns: repeat(5, 1fr);
+  display: flex;
+  justify-content: space-between;
   margin-top: 4px;
   color: var(--text-secondary);
   font-size: 11px;
@@ -219,22 +219,6 @@ button {
 
 .difficulty-number-line span {
   text-align: center;
-}
-
-.difficulty-number-line span:first-child {
-  text-align: left;
-}
-
-.difficulty-number-line span:nth-child(2) {
-  transform: translateX(-8%);
-}
-
-.difficulty-number-line span:nth-child(4) {
-  transform: translateX(8%);
-}
-
-.difficulty-number-line span:last-child {
-  text-align: right;
 }
 
 .difficulty-value {
