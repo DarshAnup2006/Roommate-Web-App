@@ -199,9 +199,34 @@ button {
   padding: 8px 0 2px;
 }
 
+.difficulty-slider-wrap {
+  min-width: 0;
+}
+
 .difficulty-slider {
   width: 100%;
   accent-color: var(--green);
+}
+
+.difficulty-number-line {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  margin-top: 4px;
+  color: var(--text-secondary);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.difficulty-number-line span {
+  text-align: center;
+}
+
+.difficulty-number-line span:first-child {
+  text-align: left;
+}
+
+.difficulty-number-line span:last-child {
+  text-align: right;
 }
 
 .difficulty-value {
