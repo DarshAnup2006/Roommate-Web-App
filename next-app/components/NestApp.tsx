@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { CURRENCIES_FOR_SELECT, DEFAULT_CURRENCY, currencyLabel, sortCurrencyCodes } from "@/lib/currencies";
 
 type Tab = "chores" | "expenses" | "agreement" | "house";
 type AuthTab = "login" | "signup";
@@ -14,6 +15,7 @@ type Txn = {
   fromUserId: string;
   toUserId: string;
   amount: number;
+  currency: string;
   desc: string;
   date: string;
   paid: boolean;
@@ -21,7 +23,7 @@ type Txn = {
 };
 type Invite = { id: string; houseId: string; houseName: string; email: string; expiresAt: string };
 type User = { id: string; name: string; email: string };
-type TxnInput = { fromUserId: string; toUserId: string; amount: number; description: string; date: string };
+type TxnInput = { fromUserId: string; toUserId: string; amount: number; currency: string; description: string; date: string };
 type AgreementFile = { fileName: string; mimeType: string; dataUrl: string; viewUrl: string; canDelete: boolean } | null;
 
 const colors = [
@@ -115,9 +117,9 @@ export default function NestApp() {
   const [modalInput, setModalInput] = useState("");
   const [newChoreName, setNewChoreName] = useState("");
   const [newChoreDifficulty, setNewChoreDifficulty] = useState("");
-  const [txnForm, setTxnForm] = useState({ memberId: "", desc: "", amount: "", date: today(), direction: "you-get", err: "" });
+  const [txnForm, setTxnForm] = useState({ memberId: "", desc: "", amount: "", currency: DEFAULT_CURRENCY, date: today(), direction: "you-get", err: "" });
   const [expenseMode, setExpenseMode] = useState<"single" | "group">("single");
-  const [groupTxnForm, setGroupTxnForm] = useState({ desc: "", amount: "", date: today(), memberIds: [] as string[], err: "" });
+  const [groupTxnForm, setGroupTxnForm] = useState({ desc: "", amount: "", currency: DEFAULT_CURRENCY, date: today(), memberIds: [] as string[], err: "" });
   const [pdfName, setPdfName] = useState<string | null>(null);
   const [pdfUrl, setPdfUrl] = useState<string | null>(null);
   const [pdfViewUrl, setPdfViewUrl] = useState<string | null>(null);
@@ -189,6 +191,7 @@ export default function NestApp() {
           fromUserId: txn.fromUser.id,
           toUserId: txn.toUser.id,
           amount: Number(txn.amount || 0),
+          currency: txn.currency || DEFAULT_CURRENCY,
           desc: txn.description || "",
           date: txn.date || today(),
           paid: Boolean(txn.paid),
@@ -282,12 +285,17 @@ export default function NestApp() {
       });
   }
 
-  function netBal(a: string, b: string) {
-    return (house ? txns[house.id] || [] : []).reduce((sum, txn) => {
-      if (!txn.paid && txn.from === a && txn.to === b) return sum + txn.amount;
-      if (!txn.paid && txn.from === b && txn.to === a) return sum - txn.amount;
-      return sum;
-    }, 0);
+  function netBalByCurrency(a: string, b: string) {
+    const totals: Record<string, number> = {};
+    for (const txn of house ? txns[house.id] || [] : []) {
+      if (txn.paid) continue;
+      if (txn.from === a && txn.to === b) totals[txn.currency] = (totals[txn.currency] || 0) + txn.amount;
+      else if (txn.from === b && txn.to === a) totals[txn.currency] = (totals[txn.currency] || 0) - txn.amount;
+    }
+    return sortCurrencyCodes(Object.keys(totals).filter((currency) => totals[currency] !== 0)).map((currency) => ({
+      currency,
+      amount: totals[currency],
+    }));
   }
 
   async function loginOrSignup(form: FormData) {
@@ -428,6 +436,7 @@ export default function NestApp() {
       normalizedDescription(txn.desc) === desc &&
       txn.date === input.date &&
       normalizedAmount(txn.amount) === amount &&
+      txn.currency === input.currency &&
       txn.fromUserId === input.fromUserId &&
       txn.toUserId === input.toUserId
     );
@@ -446,13 +455,14 @@ export default function NestApp() {
       fromUserId: txnForm.direction === "you-get" ? member.userId : me.userId,
       toUserId: txnForm.direction === "you-get" ? me.userId : member.userId,
       amount,
+      currency: txnForm.currency,
       description,
       date: txnForm.date,
     };
     if (hasDuplicateExpense(body)) return setTxnForm((prev) => ({ ...prev, err: "There seems to be a duplicate expense. Please recheck." }));
     await api(`/api/houses/${house.id}/transactions`, { method: "POST", body: JSON.stringify(body) });
     setModal(null);
-    setTxnForm({ memberId: "", desc: "", amount: "", date: today(), direction: "you-get", err: "" });
+    setTxnForm({ memberId: "", desc: "", amount: "", currency: DEFAULT_CURRENCY, date: today(), direction: "you-get", err: "" });
     await loadHouseData(house.id);
   }
 
@@ -473,6 +483,7 @@ export default function NestApp() {
       fromUserId: member.userId,
       toUserId: me.userId,
       amount: share,
+      currency: groupTxnForm.currency,
       description,
       date: groupTxnForm.date,
     }));
@@ -489,7 +500,7 @@ export default function NestApp() {
       ),
     );
     setModal(null);
-    setGroupTxnForm({ desc: "", amount: "", date: today(), memberIds: [], err: "" });
+    setGroupTxnForm({ desc: "", amount: "", currency: DEFAULT_CURRENCY, date: today(), memberIds: [], err: "" });
     setExpenseMode("single");
     await loadHouseData(house.id);
   }
@@ -669,6 +680,24 @@ export default function NestApp() {
     );
   }
 
+  function isTxnActionable(txn: Txn) {
+    if (!me) return false;
+    return !txn.paid && (!txn.paidConfirmationRequested || txn.to === me.id);
+  }
+
+  async function markAllAsPaid(rows: Txn[]) {
+    if (!house || !me) return;
+    const actionable = rows.filter(isTxnActionable);
+    if (actionable.length === 0) return;
+    setExpenseErr("");
+    try {
+      await Promise.all(actionable.map((txn) => api(`/api/transactions/${txn.id}/paid`, { method: "PATCH" })));
+      await loadHouseData(house.id);
+    } catch (error) {
+      setExpenseErr(error instanceof Error ? error.message : "Could not mark all as paid.");
+    }
+  }
+
   function renderExpenses() {
     if (!house || !me) return null;
     const disclaimer = <p className="expense-disclaimer"><strong>Disclaimer:</strong> Use Expenses to keep shared costs organized and transparent. Please double-check entries with your roommates before paying or marking anything as paid. Nest helps track information but does not verify expenses, transfer money, or take responsibility for payment disputes.</p>;
@@ -679,6 +708,7 @@ export default function NestApp() {
         (txn.from === member.id && txn.to === me.id) ||
         (txn.from === me.id && txn.to === member.id)
       );
+      const currencies = sortCurrencyCodes(Array.from(new Set(rows.map((txn) => txn.currency))));
       return (
         <>
           <button className="back-btn" onClick={() => setSelectedMember(null)}>← Back</button>
@@ -686,7 +716,19 @@ export default function NestApp() {
             <div className="card-title">{member.name}</div>
             {expenseErr && <div className="modal-err">{expenseErr}</div>}
             {rows.length === 0 && <p style={{ fontSize: 13, color: "var(--text-secondary)" }}>No transactions yet.</p>}
-            {rows.map((txn) => <TxnRow key={txn.id} txn={txn} member={member} />)}
+            {currencies.map((currency) => {
+              const currencyRows = rows.filter((txn) => txn.currency === currency);
+              const hasActionable = currencyRows.some(isTxnActionable);
+              return (
+                <div className="currency-section" key={currency}>
+                  <div className="currency-section-header">
+                    <span className="currency-section-title">{currencyLabel(currency)}</span>
+                    <button className="mark-all-paid-btn" disabled={!hasActionable} onClick={() => markAllAsPaid(currencyRows)}>Mark all as paid</button>
+                  </div>
+                  {currencyRows.map((txn) => <TxnRow key={txn.id} txn={txn} member={member} />)}
+                </div>
+              );
+            })}
             {disclaimer}
           </div>
         </>
@@ -698,11 +740,19 @@ export default function NestApp() {
         <div className="exp-header"><button className="add-txn-btn" onClick={() => { setExpenseMode("single"); setTxnForm((prev) => ({ ...prev, date: today(), err: "" })); setGroupTxnForm((prev) => ({ ...prev, date: today(), memberIds: me ? [me.id] : [], err: "" })); setModal("add-txn"); }}>Add Transaction +</button></div>
         {others.length === 0 && <p style={{ fontSize: 13, color: "var(--text-secondary)" }}>No other members yet. Add a registered user from the House tab first.</p>}
         {others.map((member, index) => {
-          const net = netBal(me.id, member.id);
+          const balances = netBalByCurrency(me.id, member.id);
           return (
             <div className="mem-row" key={member.id} onClick={() => { setExpenseErr(""); setSelectedMember(member.id); }}>
               <div className="mem-info"><div className="av-md" style={memberAvatarStyle(member)}>{initials(member.name)}</div><div><div className="mem-name">{member.name}</div><div className="mem-sub">tap to see history</div></div></div>
-              <span className={`chip-bal ${net > 0 ? "chip-owe" : net < 0 ? "chip-owed" : "chip-zero"}`}>{net > 0 ? `You pay $${net.toFixed(2)}` : net < 0 ? `You get $${Math.abs(net).toFixed(2)}` : "Settled"}</span>
+              <div className="bal-chip-stack">
+                {balances.length === 0 ? (
+                  <span className="chip-bal chip-zero">Settled</span>
+                ) : balances.map(({ currency, amount }) => (
+                  <span key={currency} className={`chip-bal ${amount > 0 ? "chip-owe" : "chip-owed"}`}>
+                    {amount > 0 ? `You pay ${currency} ${amount.toFixed(2)}` : `You get ${currency} ${Math.abs(amount).toFixed(2)}`}
+                  </span>
+                ))}
+              </div>
             </div>
           );
         })}
@@ -728,7 +778,7 @@ export default function NestApp() {
         setExpenseErr(error instanceof Error ? error.message : "Could not delete this transaction.");
       }
     }
-    return <div className="txn-row"><div><div className="txn-desc">{txn.desc}</div><div className="txn-meta">{txn.date} · {txn.from === me?.id ? `You → ${member.name}` : `${member.name} → You`}</div></div><div className="txn-actions"><span>${txn.amount.toFixed(2)}</span>{txn.paid ? <><span className="paid-badge">Paid</span><button className="delete-txn-btn" onClick={deleteTxn}>Delete</button></> : txn.paidConfirmationRequested && !currentUserIsReceiver ? <span className="pending-paid-badge">Pending confirmation</span> : <button className="mark-paid-btn" onClick={async () => { await api(`/api/transactions/${txn.id}/paid`, { method: "PATCH" }); if (house) await loadHouseData(house.id); }}>{txn.paidConfirmationRequested && currentUserIsReceiver ? "Confirm paid" : "Mark paid"}</button>}</div></div>;
+    return <div className="txn-row"><div><div className="txn-desc">{txn.desc}</div><div className="txn-meta">{txn.date} · {txn.from === me?.id ? `You → ${member.name}` : `${member.name} → You`}</div></div><div className="txn-actions"><span>{txn.currency} {txn.amount.toFixed(2)}</span>{txn.paid ? <><span className="paid-badge">Paid</span><button className="delete-txn-btn" onClick={deleteTxn}>Delete</button></> : txn.paidConfirmationRequested && !currentUserIsReceiver ? <span className="pending-paid-badge">Pending confirmation</span> : <button className="mark-paid-btn" onClick={async () => { await api(`/api/transactions/${txn.id}/paid`, { method: "PATCH" }); if (house) await loadHouseData(house.id); }}>{txn.paidConfirmationRequested && currentUserIsReceiver ? "Confirm paid" : "Mark paid"}</button>}</div></div>;
   }
 
   function renderAgreement() {
@@ -877,7 +927,13 @@ export default function NestApp() {
             </div>
             <div className="modal-field"><label>Description</label><input className="modal-input" value={txnForm.desc} onChange={(event) => setTxnForm((prev) => ({ ...prev, desc: event.target.value, err: "" }))} /></div>
             <div className="modal-field"><label>Date</label><input className="modal-input" type="date" value={txnForm.date} onChange={(event) => setTxnForm((prev) => ({ ...prev, date: event.target.value, err: "" }))} /></div>
-            <div className="modal-field"><label>Amount</label><div className="money-input-wrap"><span>$</span><input className="modal-input" type="number" value={txnForm.amount} onChange={(event) => setTxnForm((prev) => ({ ...prev, amount: event.target.value, err: "" }))} /></div></div>
+            <div className="modal-field">
+              <label>Currency</label>
+              <select className="modal-select" value={txnForm.currency} onChange={(event) => setTxnForm((prev) => ({ ...prev, currency: event.target.value, err: "" }))}>
+                {CURRENCIES_FOR_SELECT.map((currency) => <option key={currency.code} value={currency.code}>{currency.name} ({currency.code})</option>)}
+              </select>
+            </div>
+            <div className="modal-field"><label>Amount</label><div className="money-input-wrap"><span>{txnForm.currency}</span><input className="modal-input" type="number" value={txnForm.amount} onChange={(event) => setTxnForm((prev) => ({ ...prev, amount: event.target.value, err: "" }))} /></div></div>
             <div className="direction-toggle">
               <button type="button" className={`dir-btn ${txnForm.direction === "you-get" ? "active" : ""}`} onClick={() => setTxnForm((prev) => ({ ...prev, direction: "you-get", err: "" }))}>You get</button>
               <button type="button" className={`dir-btn ${txnForm.direction === "you-pay" ? "active" : ""}`} onClick={() => setTxnForm((prev) => ({ ...prev, direction: "you-pay", err: "" }))}>You pay</button>
@@ -888,7 +944,13 @@ export default function NestApp() {
           <>
             <div className="modal-field"><label>Description</label><input className="modal-input" value={groupTxnForm.desc} onChange={(event) => setGroupTxnForm((prev) => ({ ...prev, desc: event.target.value, err: "" }))} /></div>
             <div className="modal-field"><label>Date</label><input className="modal-input" type="date" value={groupTxnForm.date} onChange={(event) => setGroupTxnForm((prev) => ({ ...prev, date: event.target.value, err: "" }))} /></div>
-            <div className="modal-field"><label>Total amount</label><div className="money-input-wrap"><span>$</span><input className="modal-input" type="number" value={groupTxnForm.amount} onChange={(event) => setGroupTxnForm((prev) => ({ ...prev, amount: event.target.value, err: "" }))} /></div></div>
+            <div className="modal-field">
+              <label>Currency</label>
+              <select className="modal-select" value={groupTxnForm.currency} onChange={(event) => setGroupTxnForm((prev) => ({ ...prev, currency: event.target.value, err: "" }))}>
+                {CURRENCIES_FOR_SELECT.map((currency) => <option key={currency.code} value={currency.code}>{currency.name} ({currency.code})</option>)}
+              </select>
+            </div>
+            <div className="modal-field"><label>Total amount</label><div className="money-input-wrap"><span>{groupTxnForm.currency}</span><input className="modal-input" type="number" value={groupTxnForm.amount} onChange={(event) => setGroupTxnForm((prev) => ({ ...prev, amount: event.target.value, err: "" }))} /></div></div>
             <div className="modal-field">
               <label>Applies to</label>
               <div className="member-check-list">
@@ -928,7 +990,7 @@ export default function NestApp() {
           {modal === "add-chore" && <><div className="modal-title">Add a chore</div><div className="modal-field"><label>Chore name</label><input className="modal-input" value={newChoreName} onChange={(event) => setNewChoreName(event.target.value)} /></div><div className="modal-field"><label>Difficulty (from 1 to 5)</label><div className="difficulty-slider-row"><div className="difficulty-slider-wrap"><input className="difficulty-slider" type="range" min={1} max={5} step={1} value={newChoreDifficulty || "1"} onChange={(event) => setNewChoreDifficulty(event.target.value)} /><div className="difficulty-number-line">{[1, 2, 3, 4, 5].map((value) => <span key={value}>{value}</span>)}</div></div><span className="difficulty-value">{newChoreDifficulty || "1"}</span></div></div></>}
           {modal === "delete-chore" && <><div className="modal-title">Delete chore?</div><p style={{ fontSize: 13, color: "var(--text-secondary)", marginBottom: 12 }}>{choreToDelete ? `"${choreToDelete.name}" will be permanently removed.` : "This chore will be permanently removed."}</p></>}
           {modal === "add-txn" && renderAddTransactionModal()}
-          {modal !== "view-members" && modal !== "delete-account-admin-block" && modal !== "leave-house-admin-block" && <div className="modal-row" style={{ marginTop: 16 }}><button className="btn-outline" onClick={() => { setModal(null); setChoreToDelete(null); setMemberToRemove(null); setExpenseMode("single"); setTxnForm({ memberId: "", desc: "", amount: "", date: today(), direction: "you-get", err: "" }); setGroupTxnForm({ desc: "", amount: "", date: today(), memberIds: [], err: "" }); }}>Cancel</button><button className={modal === "delete-chore" || modal === "remove-member" || modal === "delete-account" || modal === "delete-house" ? "btn-sm-red" : "btn-sm-green"} onClick={modal === "add-chore" ? addChore : modal === "add-txn" ? expenseMode === "group" ? addGroupTxn : addTxn : modal === "delete-chore" ? deleteChore : modal === "remove-member" ? removeMember : modal === "delete-account" ? deleteAccount : modal === "delete-house" ? deleteHouse : submitModal}>{modal === "add-txn" ? "Add" : modal === "delete-chore" || modal === "delete-account" || modal === "delete-house" ? "Delete" : modal === "remove-member" ? memberToRemove?.id === me?.id ? "Leave" : "Remove" : "Save"}</button></div>}
+          {modal !== "view-members" && modal !== "delete-account-admin-block" && modal !== "leave-house-admin-block" && <div className="modal-row" style={{ marginTop: 16 }}><button className="btn-outline" onClick={() => { setModal(null); setChoreToDelete(null); setMemberToRemove(null); setExpenseMode("single"); setTxnForm({ memberId: "", desc: "", amount: "", currency: DEFAULT_CURRENCY, date: today(), direction: "you-get", err: "" }); setGroupTxnForm({ desc: "", amount: "", currency: DEFAULT_CURRENCY, date: today(), memberIds: [], err: "" }); }}>Cancel</button><button className={modal === "delete-chore" || modal === "remove-member" || modal === "delete-account" || modal === "delete-house" ? "btn-sm-red" : "btn-sm-green"} onClick={modal === "add-chore" ? addChore : modal === "add-txn" ? expenseMode === "group" ? addGroupTxn : addTxn : modal === "delete-chore" ? deleteChore : modal === "remove-member" ? removeMember : modal === "delete-account" ? deleteAccount : modal === "delete-house" ? deleteHouse : submitModal}>{modal === "add-txn" ? "Add" : modal === "delete-chore" || modal === "delete-account" || modal === "delete-house" ? "Delete" : modal === "remove-member" ? memberToRemove?.id === me?.id ? "Leave" : "Remove" : "Save"}</button></div>}
           {modal === "delete-account-admin-block" && <div className="modal-row" style={{ marginTop: 16 }}><button className="btn-outline" onClick={() => setModal(null)}>Close</button></div>}
           {modal === "leave-house-admin-block" && <div className="modal-row" style={{ marginTop: 16 }}><button className="btn-outline" onClick={() => { setModal(null); setMemberToRemove(null); }}>Close</button></div>}
           {modal === "view-members" && <div className="modal-row" style={{ marginTop: 16 }}><button className="btn-outline" onClick={() => setModal(null)}>Close</button></div>}

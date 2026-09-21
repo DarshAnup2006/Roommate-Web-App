@@ -2,6 +2,7 @@ import { getCurrentUser } from "@/lib/auth";
 import { ok, route } from "@/lib/api";
 import { prisma } from "@/lib/prisma";
 import { transactionResponse } from "@/lib/serializers";
+import { DEFAULT_CURRENCY, isValidCurrency } from "@/lib/currencies";
 
 async function ensureMember(userId: string, houseId: string) {
   const member = await prisma.houseMember.findUnique({ where: { userId_houseId: { userId, houseId } } });
@@ -42,9 +43,11 @@ export async function POST(request: Request, { params }: { params: { houseId: st
     const fromUserId = String(body.fromUserId || "");
     const toUserId = String(body.toUserId || "");
     const amount = Number(body.amount || 0);
+    const currency = String(body.currency || DEFAULT_CURRENCY).toUpperCase();
     const description = String(body.description || "").trim();
     const date = body.date ? new Date(String(body.date)) : new Date();
     if (!fromUserId || !toUserId || !amount || !description) throw new Error("Transaction details are required");
+    if (!isValidCurrency(currency)) throw new Error("Please select a valid currency");
     if (Number.isNaN(date.getTime())) throw new Error("Please select a valid date");
     await ensureMember(fromUserId, params.houseId);
     await ensureMember(toUserId, params.houseId);
@@ -55,13 +58,14 @@ export async function POST(request: Request, { params }: { params: { houseId: st
         fromUserId,
         toUserId,
         amount,
+        currency,
         description: { equals: description, mode: "insensitive" },
         date: { gte: start, lt: end },
       },
     });
     if (duplicate) throw new Error("There seems to be a duplicate expense. Please recheck.");
     const txn = await prisma.transaction.create({
-      data: { houseId: params.houseId, fromUserId, toUserId, amount, description, date: start, paid: false, paidConfirmationRequested: false },
+      data: { houseId: params.houseId, fromUserId, toUserId, amount, currency, description, date: start, paid: false, paidConfirmationRequested: false },
       include: includeUsers,
     });
     return ok(transactionResponse(txn));

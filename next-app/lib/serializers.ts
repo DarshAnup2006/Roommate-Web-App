@@ -60,6 +60,7 @@ export function transactionResponse(txn: Transaction & { fromUser: User; toUser:
     fromUser: userResponse(txn.fromUser),
     toUser: userResponse(txn.toUser),
     amount: Number(txn.amount),
+    currency: txn.currency,
     description: txn.description,
     date: txn.date.toISOString().slice(0, 10),
     paid: txn.paid,
