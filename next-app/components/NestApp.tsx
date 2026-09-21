@@ -433,6 +433,7 @@ export default function NestApp() {
     const desc = normalizedDescription(input.description);
     const amount = normalizedAmount(input.amount);
     return (txns[house.id] || []).some((txn) =>
+      !txn.paid &&
       normalizedDescription(txn.desc) === desc &&
       txn.date === input.date &&
       normalizedAmount(txn.amount) === amount &&
