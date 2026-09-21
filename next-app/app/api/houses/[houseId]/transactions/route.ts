@@ -61,6 +61,7 @@ export async function POST(request: Request, { params }: { params: { houseId: st
         currency,
         description: { equals: description, mode: "insensitive" },
         date: { gte: start, lt: end },
+        paid: false,
       },
     });
     if (duplicate) throw new Error("There seems to be a duplicate expense. Please recheck.");
