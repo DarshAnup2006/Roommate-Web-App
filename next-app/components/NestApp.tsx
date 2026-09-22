@@ -699,6 +699,25 @@ export default function NestApp() {
     }
   }
 
+  function isTxnDeletable(txn: Txn) {
+    return txn.paid;
+  }
+
+  async function deleteAllPaid(rows: Txn[]) {
+    if (!house) return;
+    const deletable = rows.filter(isTxnDeletable);
+    if (deletable.length === 0) return;
+    const count = deletable.length;
+    if (!window.confirm(`Delete ${count} paid transaction${count === 1 ? "" : "s"} from your account? The other member will still be able to see ${count === 1 ? "it" : "them"}.`)) return;
+    setExpenseErr("");
+    try {
+      await Promise.all(deletable.map((txn) => api(`/api/transactions/${txn.id}`, { method: "DELETE" })));
+      await loadHouseData(house.id);
+    } catch (error) {
+      setExpenseErr(error instanceof Error ? error.message : "Could not delete all transactions.");
+    }
+  }
+
   function renderExpenses() {
     if (!house || !me) return null;
     const disclaimer = <p className="expense-disclaimer"><strong>Disclaimer:</strong> Use Expenses to keep shared costs organized and transparent. Please double-check entries with your roommates before paying or marking anything as paid. Nest helps track information but does not verify expenses, transfer money, or take responsibility for payment disputes.</p>;
@@ -720,11 +739,15 @@ export default function NestApp() {
             {currencies.map((currency) => {
               const currencyRows = rows.filter((txn) => txn.currency === currency);
               const hasActionable = currencyRows.some(isTxnActionable);
+              const hasDeletable = currencyRows.some(isTxnDeletable);
               return (
                 <div className="currency-section" key={currency}>
                   <div className="currency-section-header">
                     <span className="currency-section-title">{currencyLabel(currency)}</span>
-                    <button className="mark-all-paid-btn" disabled={!hasActionable} onClick={() => markAllAsPaid(currencyRows)}>Mark all as paid</button>
+                    <div className="currency-section-actions">
+                      <button className="mark-all-paid-btn" disabled={!hasActionable} onClick={() => markAllAsPaid(currencyRows)}>Mark all as paid</button>
+                      <button className="delete-all-btn" disabled={!hasDeletable} onClick={() => deleteAllPaid(currencyRows)}>Delete all</button>
+                    </div>
                   </div>
                   {currencyRows.map((txn) => <TxnRow key={txn.id} txn={txn} member={member} />)}
                 </div>
