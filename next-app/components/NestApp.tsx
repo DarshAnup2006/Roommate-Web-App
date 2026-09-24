@@ -69,6 +69,44 @@ function userAvatarStyle(user?: User | null) {
   return avatarStyle(colorIndexFromId(user?.id || user?.email));
 }
 
+const navIconPaths: Record<Tab, JSX.Element> = {
+  chores: (
+    <>
+      <path d="M18 3 10 11" />
+      <path d="M10 11 4 19h9z" />
+      <path d="M7 15v4M10.5 12.5V18" />
+    </>
+  ),
+  expenses: (
+    <>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M12 7v10" />
+      <path d="M15 9.5c0-1.4-1.4-2.5-3-2.5s-3 1-3 2.3c0 3 6 1.4 6 4.4 0 1.3-1.4 2.3-3 2.3s-3-1.1-3-2.5" />
+    </>
+  ),
+  agreement: (
+    <>
+      <rect x="5" y="3" width="14" height="18" rx="2" />
+      <path d="M9 3v2h6V3" />
+      <path d="M8 10h8M8 13.5h8M8 17h5" />
+    </>
+  ),
+  house: (
+    <>
+      <path d="M3 11.5 12 4l9 7.5" />
+      <path d="M5 10v9a1 1 0 0 0 1 1h4v-6h4v6h4a1 1 0 0 0 1-1v-9" />
+    </>
+  ),
+};
+
+function NavIcon({ tab }: { tab: Tab }) {
+  return (
+    <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+      {navIconPaths[tab]}
+    </svg>
+  );
+}
+
 async function api<T>(path: string, options: RequestInit = {}): Promise<T> {
   const res = await fetch(path, {
     ...options,
@@ -113,7 +151,7 @@ export default function NestApp() {
   const [choreWeek, setChoreWeek] = useState(1);
   const [weekPage, setWeekPage] = useState(0);
   const [selectedMember, setSelectedMember] = useState<string | null>(null);
-  const [modal, setModal] = useState<null | "create-house" | "add-member" | "view-members" | "set-weeks" | "add-chore" | "add-txn" | "delete-chore" | "remove-member" | "leave-house-admin-block" | "delete-account" | "delete-account-admin-block" | "delete-house">(null);
+  const [modal, setModal] = useState<null | "create-house" | "add-member" | "view-members" | "view-profile" | "set-weeks" | "add-chore" | "add-txn" | "delete-chore" | "remove-member" | "leave-house-admin-block" | "delete-account" | "delete-account-admin-block" | "delete-house">(null);
   const [modalInput, setModalInput] = useState("");
   const [newChoreName, setNewChoreName] = useState("");
   const [newChoreDifficulty, setNewChoreDifficulty] = useState("");
@@ -611,20 +649,20 @@ export default function NestApp() {
           <button className="house-pill" onClick={() => setTab("house")}>{house?.name || "No house"}</button>
           <div className="topbar-right">
             <button className="avatar-menu-btn" onClick={() => setShowUserMenu((value) => !value)}><span className="av" style={userAvatarStyle(currentUser)}>{initials(currentUser?.name || currentUser?.email || "me")}</span></button>
-            {showUserMenu && <div className="user-menu"><button onClick={() => { setShowUserMenu(false); setShowLogoutConfirm(true); }}>Logout</button><button className="danger" onClick={() => { setShowUserMenu(false); setModal(hasLastAdminAccountBlock() ? "delete-account-admin-block" : "delete-account"); }}>Delete Account</button></div>}
+            {showUserMenu && <div className="user-menu"><button onClick={() => { setShowUserMenu(false); setModal("view-profile"); }}>View Profile</button><button onClick={() => { setShowUserMenu(false); setShowLogoutConfirm(true); }}>Logout</button><button className="danger" onClick={() => { setShowUserMenu(false); setModal(hasLastAdminAccountBlock() ? "delete-account-admin-block" : "delete-account"); }}>Delete Account</button></div>}
           </div>
         </div>
         <div className="content">
           {appErr && <div className="card"><p className="err">{appErr}</p></div>}
-          {tab === "chores" && house && renderChores()}
-          {tab === "expenses" && house && renderExpenses()}
-          {tab === "agreement" && house && renderAgreement()}
+          {tab === "chores" && (house ? renderChores() : renderNoHouseState())}
+          {tab === "expenses" && (house ? renderExpenses() : renderNoHouseState())}
+          {tab === "agreement" && (house ? renderAgreement() : renderNoHouseState())}
           {tab === "house" && renderHouse()}
         </div>
         <div className="bottom-nav">
           {(["chores", "expenses", "agreement", "house"] as Tab[]).map((item) => (
             <button key={item} className={`nav-btn ${tab === item ? "active" : ""}`} onClick={() => setTab(item)}>
-              <span className="nav-icon">{item === "chores" ? "🧹" : item === "expenses" ? "💸" : item === "agreement" ? "📋" : "🏠"}</span>
+              <span className="nav-icon"><NavIcon tab={item} /></span>
               <span>{item[0].toUpperCase() + item.slice(1)}</span>
             </button>
           ))}
@@ -642,6 +680,15 @@ export default function NestApp() {
       )}
     </div>
   );
+
+  function renderNoHouseState() {
+    return (
+      <div className="card no-house-card">
+        <p className="no-house-msg">You don&rsquo;t have a house yet. Create or join one from the House tab to get started.</p>
+        <button className="btn-sm-green" onClick={() => setTab("house")}>Go to House tab</button>
+      </div>
+    );
+  }
 
   function renderChores() {
     const totalWeeks = house ? numWeeks[house.id] || 3 : 3;
@@ -925,6 +972,17 @@ export default function NestApp() {
     );
   }
 
+  function renderProfileView() {
+    if (!currentUser) return null;
+    return (
+      <div className="profile-view">
+        <div className="av-lg" style={userAvatarStyle(currentUser)}>{initials(currentUser.name || currentUser.email || "me")}</div>
+        <div className="profile-name">{currentUser.name}</div>
+        <div className="profile-email">{currentUser.email}</div>
+      </div>
+    );
+  }
+
   async function handleInvite(id: string, action: "accept" | "decline") {
     const result = await api<{ message: string }>(`/api/invites/${id}/${action}`, { method: "POST" });
     setInviteMsg(result.message);
@@ -1005,6 +1063,7 @@ export default function NestApp() {
           {modal === "create-house" && <><div className="modal-title">New house</div><input className="modal-input" value={modalInput} onChange={(event) => setModalInput(event.target.value)} placeholder="e.g. Maple Street House" /></>}
           {modal === "add-member" && house && <><div className="modal-title">Add member to {house.name}</div><input className="modal-input" value={modalInput} onChange={(event) => { setModalErr(""); setModalInput(event.target.value); }} placeholder="Registered user email" /><p style={{ fontSize: 12, color: "var(--text-secondary)", margin: "12px 0" }}>They will see this invite when they sign in with that email.</p>{modalErr && <div className="modal-err">{modalErr}</div>}</>}
           {modal === "view-members" && renderMembersView()}
+          {modal === "view-profile" && renderProfileView()}
           {modal === "remove-member" && memberToRemove && <><div className="modal-title">{memberToRemove.id === me?.id ? "Leave house?" : "Remove member?"}</div><p style={{ fontSize: 13, color: "var(--text-secondary)", marginBottom: 12 }}>{memberToRemove.id === me?.id && house?.members.length === 1 ? "You are the last member. Leaving will permanently delete this house." : memberToRemove.id === me?.id ? "Are you sure you want to leave?" : `${memberToRemove.name} will be removed from this house.`}</p></>}
           {modal === "leave-house-admin-block" && <><div className="modal-title">Appoint another admin first</div><p style={{ fontSize: 13, color: "var(--text-secondary)", marginBottom: 12 }}><strong>You are the last admin of this house. Make another member an admin first before deleting your account.</strong></p></>}
           {modal === "delete-account-admin-block" && <><div className="modal-title">Appoint another admin first</div><p style={{ fontSize: 13, color: "var(--text-secondary)", marginBottom: 12 }}><strong>You are the last admin of an active house. Make another member an admin first before deleting your account.</strong></p></>}
@@ -1014,10 +1073,11 @@ export default function NestApp() {
           {modal === "add-chore" && <><div className="modal-title">Add a chore</div><div className="modal-field"><label>Chore name</label><input className="modal-input" value={newChoreName} onChange={(event) => setNewChoreName(event.target.value)} /></div><div className="modal-field"><label>Difficulty (from 1 to 5)</label><div className="difficulty-slider-row"><div className="difficulty-slider-wrap"><input className="difficulty-slider" type="range" min={1} max={5} step={1} value={newChoreDifficulty || "1"} onChange={(event) => setNewChoreDifficulty(event.target.value)} /><div className="difficulty-number-line">{[1, 2, 3, 4, 5].map((value) => <span key={value}>{value}</span>)}</div></div><span className="difficulty-value">{newChoreDifficulty || "1"}</span></div></div></>}
           {modal === "delete-chore" && <><div className="modal-title">Delete chore?</div><p style={{ fontSize: 13, color: "var(--text-secondary)", marginBottom: 12 }}>{choreToDelete ? `"${choreToDelete.name}" will be permanently removed.` : "This chore will be permanently removed."}</p></>}
           {modal === "add-txn" && renderAddTransactionModal()}
-          {modal !== "view-members" && modal !== "delete-account-admin-block" && modal !== "leave-house-admin-block" && <div className="modal-row" style={{ marginTop: 16 }}><button className="btn-outline" onClick={() => { setModal(null); setChoreToDelete(null); setMemberToRemove(null); setExpenseMode("single"); setTxnForm({ memberId: "", desc: "", amount: "", currency: DEFAULT_CURRENCY, date: today(), direction: "you-get", err: "" }); setGroupTxnForm({ desc: "", amount: "", currency: DEFAULT_CURRENCY, date: today(), memberIds: [], err: "" }); }}>Cancel</button><button className={modal === "delete-chore" || modal === "remove-member" || modal === "delete-account" || modal === "delete-house" ? "btn-sm-red" : "btn-sm-green"} onClick={modal === "add-chore" ? addChore : modal === "add-txn" ? expenseMode === "group" ? addGroupTxn : addTxn : modal === "delete-chore" ? deleteChore : modal === "remove-member" ? removeMember : modal === "delete-account" ? deleteAccount : modal === "delete-house" ? deleteHouse : submitModal}>{modal === "add-txn" ? "Add" : modal === "delete-chore" || modal === "delete-account" || modal === "delete-house" ? "Delete" : modal === "remove-member" ? memberToRemove?.id === me?.id ? "Leave" : "Remove" : "Save"}</button></div>}
+          {modal !== "view-members" && modal !== "view-profile" && modal !== "delete-account-admin-block" && modal !== "leave-house-admin-block" && <div className="modal-row" style={{ marginTop: 16 }}><button className="btn-outline" onClick={() => { setModal(null); setChoreToDelete(null); setMemberToRemove(null); setExpenseMode("single"); setTxnForm({ memberId: "", desc: "", amount: "", currency: DEFAULT_CURRENCY, date: today(), direction: "you-get", err: "" }); setGroupTxnForm({ desc: "", amount: "", currency: DEFAULT_CURRENCY, date: today(), memberIds: [], err: "" }); }}>Cancel</button><button className={modal === "delete-chore" || modal === "remove-member" || modal === "delete-account" || modal === "delete-house" ? "btn-sm-red" : "btn-sm-green"} onClick={modal === "add-chore" ? addChore : modal === "add-txn" ? expenseMode === "group" ? addGroupTxn : addTxn : modal === "delete-chore" ? deleteChore : modal === "remove-member" ? removeMember : modal === "delete-account" ? deleteAccount : modal === "delete-house" ? deleteHouse : submitModal}>{modal === "add-txn" ? "Add" : modal === "delete-chore" || modal === "delete-account" || modal === "delete-house" ? "Delete" : modal === "remove-member" ? memberToRemove?.id === me?.id ? "Leave" : "Remove" : "Save"}</button></div>}
           {modal === "delete-account-admin-block" && <div className="modal-row" style={{ marginTop: 16 }}><button className="btn-outline" onClick={() => setModal(null)}>Close</button></div>}
           {modal === "leave-house-admin-block" && <div className="modal-row" style={{ marginTop: 16 }}><button className="btn-outline" onClick={() => { setModal(null); setMemberToRemove(null); }}>Close</button></div>}
           {modal === "view-members" && <div className="modal-row" style={{ marginTop: 16 }}><button className="btn-outline" onClick={() => setModal(null)}>Close</button></div>}
+          {modal === "view-profile" && <div className="modal-row" style={{ marginTop: 16 }}><button className="btn-outline" onClick={() => setModal(null)}>Close</button></div>}
         </div>
       </div>
     );
