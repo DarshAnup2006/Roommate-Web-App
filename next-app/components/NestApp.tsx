@@ -22,6 +22,7 @@ type Txn = {
   paidConfirmationRequested: boolean;
 };
 type Invite = { id: string; houseId: string; houseName: string; email: string; expiresAt: string };
+type PendingInvite = { id: string; email: string; name: string | null };
 type User = { id: string; name: string; email: string };
 type TxnInput = { fromUserId: string; toUserId: string; amount: number; currency: string; description: string; date: string };
 type AgreementFile = { fileName: string; mimeType: string; dataUrl: string; viewUrl: string; canDelete: boolean } | null;
@@ -101,7 +102,7 @@ const navIconPaths: Record<Tab, JSX.Element> = {
 
 function NavIcon({ tab }: { tab: Tab }) {
   return (
-    <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+    <svg viewBox="0 0 24 24" width="25" height="25" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
       {navIconPaths[tab]}
     </svg>
   );
@@ -147,6 +148,7 @@ export default function NestApp() {
   const [chores, setChores] = useState<Record<string, Chore[]>>({});
   const [txns, setTxns] = useState<Record<string, Txn[]>>({});
   const [invites, setInvites] = useState<Invite[]>([]);
+  const [houseInvites, setHouseInvites] = useState<Record<string, PendingInvite[]>>({});
   const [numWeeks, setNumWeeks] = useState<Record<string, number>>({});
   const [choreWeek, setChoreWeek] = useState(1);
   const [weekPage, setWeekPage] = useState(0);
@@ -198,12 +200,14 @@ export default function NestApp() {
   }
 
   async function loadHouseData(houseId: string, sourceHouses = houses) {
-    const [rawChores, rawTxns, agreement] = await Promise.all([
+    const [rawChores, rawTxns, agreement, rawInvites] = await Promise.all([
       api<any[]>(`/api/houses/${houseId}/chores`),
       api<any[]>(`/api/houses/${houseId}/transactions`),
       api<AgreementFile>(`/api/houses/${houseId}/agreement`),
+      api<PendingInvite[]>(`/api/houses/${houseId}/invites`),
     ]);
     setAgreementFile(agreement);
+    setHouseInvites((prev) => ({ ...prev, [houseId]: rawInvites }));
     const currentHouse = sourceHouses.find((item) => item.id === houseId) || house;
     setChores((prev) => ({
       ...prev,
@@ -930,6 +934,7 @@ export default function NestApp() {
     if (!house || !me) return null;
     const admin = me.role === "ADMIN";
     const creator = currentUser?.id === house.creatorId;
+    const pendingInvites = houseInvites[house.id] || [];
     const sortedMembers = [...house.members].sort((first, second) => {
       if (first.userId === currentUser?.id) return -1;
       if (second.userId === currentUser?.id) return 1;
@@ -968,6 +973,24 @@ export default function NestApp() {
             );
           })}
         </div>
+        {pendingInvites.length > 0 && (
+          <>
+            <div className="sec-label" style={{ marginTop: 14 }}>Pending Invites</div>
+            <div className="member-list">
+              {pendingInvites.map((invite) => (
+                <div className="member-manage-row" key={invite.id}>
+                  <div className="member-main">
+                    <div className="av-md" style={avatarStyle(colorIndexFromId(invite.email))}>{initials(invite.name || invite.email)}</div>
+                    <div className="member-text">
+                      <div className="member-name-line"><span className="mem-name">{invite.name || invite.email}</span><span className="invite-pending-badge">Pending</span></div>
+                      {invite.name && <div className="mem-sub">{invite.email}</div>}
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </>
+        )}
       </>
     );
   }
