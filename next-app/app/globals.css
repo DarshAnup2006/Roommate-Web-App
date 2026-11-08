@@ -190,8 +190,9 @@ button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  border: 0.5px solid rgba(59, 109, 17, 0.25);
   border-radius: 10px;
-  background: var(--green);
+  background: #ffffff;
   font-size: 22px;
 }
 
