@@ -624,7 +624,10 @@ export default function NestApp() {
           <header className="landing-header">
             <div className="landing-brand">
               <span className="landing-brand-icon" aria-hidden="true">🏠</span>
-              <span className="landing-brand-name">Nest</span>
+              <div className="landing-brand-text">
+                <span className="landing-brand-name">Nest</span>
+                <span className="landing-brand-tag">Shared living, simplified</span>
+              </div>
             </div>
             {googleClientId && (
               <a
@@ -646,12 +649,12 @@ export default function NestApp() {
             )}
           </header>
 
-          <section className="landing-hero">
-            <h1>Shared living, simplified</h1>
-            <p>Keep track of chores and shared expenses with your roommates, all in one place.</p>
-            {loginErr && <div className="err" role="alert">{loginErr}</div>}
-            {!googleClientId && <p className="google-config-note">Google Sign-In needs a client ID.</p>}
-          </section>
+          {(loginErr || !googleClientId) && (
+            <div className="landing-status">
+              {loginErr && <div className="err" role="alert">{loginErr}</div>}
+              {!googleClientId && <p className="google-config-note">Google Sign-In needs a client ID.</p>}
+            </div>
+          )}
 
           <section className="landing-callout">
             <span className="landing-callout-icon" aria-hidden="true">🏠</span>

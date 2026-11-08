@@ -104,9 +104,24 @@ button {
   font-size: 20px;
 }
 
+.landing-brand-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.2;
+}
+
 .landing-brand-name {
   font-size: 20px;
   font-weight: 600;
+}
+
+.landing-brand-tag {
+  overflow: hidden;
+  color: var(--text-secondary);
+  font-size: 13px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 
 .google-signin-top {
@@ -145,32 +160,15 @@ button {
   display: none;
 }
 
-/* Hero */
-.landing-hero {
-  max-width: 600px;
-  margin: 0 auto;
-  padding-top: clamp(4px, 3vw, 28px);
+/* Sign-in errors / config notes */
+.landing-status {
+  margin-bottom: calc(-1 * clamp(12px, 2.5vw, 22px));
   text-align: center;
 }
 
-.landing-hero h1 {
-  font-size: clamp(30px, 5.5vw, 46px);
-  font-weight: 600;
-  line-height: 1.12;
-  letter-spacing: -0.02em;
-}
-
-.landing-hero p {
-  max-width: 40ch;
-  margin: 14px auto 0;
-  color: var(--text-secondary);
-  font-size: clamp(15px, 2vw, 18px);
-  line-height: 1.55;
-}
-
-.landing-hero .err,
-.landing-hero .google-config-note {
-  margin-top: 16px;
+.landing-status .err,
+.landing-status .google-config-note {
+  margin-top: 0;
   font-size: 13px;
 }
 
@@ -1607,6 +1605,10 @@ button {
 
   .landing-brand-name {
     font-size: 18px;
+  }
+
+  .landing-brand-tag {
+    font-size: 12px;
   }
 
   .landing-callout {
