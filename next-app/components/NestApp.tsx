@@ -657,7 +657,7 @@ export default function NestApp() {
           )}
 
           <section className="landing-callout">
-            <span className="landing-callout-icon" aria-hidden="true">🏠</span>
+            <span className="landing-callout-icon" aria-hidden="true">👥</span>
             <div>
               <div className="landing-eyebrow">Get started</div>
               <h2>Start with your house.</h2>
