@@ -621,24 +621,35 @@ export default function NestApp() {
     return (
       <div className="app-root">
         <div className="login-wrap">
+          {googleClientId && (
+            <div className="login-topbar">
+              <a
+                className="google-signin-top"
+                href="/api/auth/google/start"
+                onClick={() => setAuthLoading(true)}
+                aria-label="Sign in with Google"
+              >
+                <span className="google-mark" aria-hidden="true">G</span>
+                {authLoading ? (
+                  <span>Opening...</span>
+                ) : (
+                  <>
+                    <span className="label-full">Sign in with Google</span>
+                    <span className="label-short">Sign in</span>
+                  </>
+                )}
+              </a>
+            </div>
+          )}
           <div className="login-card google-only-card">
             <div className="brand-block">
               <div className="brand-icon">🏠</div>
               <div className="brand-nm">Nest</div>
               <div className="brand-tag">Shared living, simplified</div>
             </div>
-            <p className="login-helper">Use your Google account to continue.</p>
-            {loginErr && <div className="err">{loginErr}</div>}
-            {googleClientId ? (
-              <div className="google-auth-area">
-                <a className="google-redirect-btn" href="/api/auth/google/start" onClick={() => setAuthLoading(true)}>
-                  <span className="google-mark">G</span>
-                  <span>{authLoading ? "Opening Google..." : "Sign in with Google"}</span>
-                </a>
-              </div>
-            ) : (
-              <p className="google-config-note">Google Sign-In needs a client ID.</p>
-            )}
+            <p className="login-helper">Keep track of chores and shared expenses with your roommates, all in one place.</p>
+            {loginErr && <div className="err" role="alert">{loginErr}</div>}
+            {!googleClientId && <p className="google-config-note">Google Sign-In needs a client ID.</p>}
           </div>
         </div>
       </div>

@@ -69,11 +69,58 @@ button {
 }
 
 .login-wrap {
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: center;
   padding: clamp(18px, 5vw, 36px);
+  padding-top: calc(clamp(12px, 2.5vw, 20px) + 64px);
   background: var(--bg-primary);
+}
+
+.login-topbar {
+  position: absolute;
+  top: clamp(12px, 2.5vw, 20px);
+  right: clamp(12px, 2.5vw, 20px);
+  left: clamp(12px, 2.5vw, 20px);
+  display: flex;
+  justify-content: flex-end;
+}
+
+.google-signin-top {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 8px 16px 8px 12px;
+  border: 0.5px solid var(--border-secondary);
+  border-radius: 999px;
+  background: var(--bg-primary);
+  color: var(--text-primary);
+  font-size: 14px;
+  font-weight: 500;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: background 0.15s ease, box-shadow 0.15s ease;
+}
+
+.google-signin-top:hover {
+  background: var(--bg-secondary);
+  box-shadow: 0 1px 6px rgba(0, 0, 0, 0.08);
+}
+
+.google-signin-top:focus-visible {
+  outline: 2px solid #4285f4;
+  outline-offset: 2px;
+}
+
+.google-signin-top .google-mark {
+  width: 18px;
+  height: 18px;
+}
+
+.google-signin-top .label-short {
+  display: none;
 }
 
 .login-card {
@@ -98,10 +145,11 @@ button {
 }
 
 .login-helper {
-  margin-bottom: 22px;
+  max-width: 34ch;
+  margin: 0 auto 22px;
   color: var(--text-secondary);
   font-size: 16px;
-  line-height: 1.4;
+  line-height: 1.5;
   text-align: center;
 }
 
@@ -298,30 +346,6 @@ button {
   flex: 1;
   height: 0.5px;
   background: var(--border-tertiary);
-}
-
-.google-auth-area {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 10px;
-}
-
-.google-redirect-btn {
-  width: min(100%, 430px);
-  min-height: 56px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 12px;
-  padding: 10px 14px;
-  border: 0.5px solid var(--border-secondary);
-  border-radius: var(--radius-md);
-  background: var(--bg-primary);
-  color: var(--text-primary);
-  font-size: 18px;
-  font-weight: 500;
-  text-decoration: none;
 }
 
 .google-mark {
@@ -1525,15 +1549,27 @@ button {
     font-size: 13px;
   }
 
-  .google-redirect-btn {
-    width: min(100%, 324px);
-    min-height: 48px;
-    font-size: 15px;
-  }
-
   .google-mark {
     width: 18px;
     height: 18px;
+  }
+
+  .login-wrap {
+    padding-top: 64px;
+  }
+
+  .google-signin-top {
+    min-height: 38px;
+    padding: 7px 14px 7px 10px;
+    font-size: 14px;
+  }
+
+  .google-signin-top .label-full {
+    display: none;
+  }
+
+  .google-signin-top .label-short {
+    display: inline;
   }
 
   .content {
