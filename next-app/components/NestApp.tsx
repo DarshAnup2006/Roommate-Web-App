@@ -620,9 +620,13 @@ export default function NestApp() {
   if (page === "login") {
     return (
       <div className="app-root">
-        <div className="login-wrap">
-          {googleClientId && (
-            <div className="login-topbar">
+        <main className="login-wrap">
+          <header className="landing-header">
+            <div className="landing-brand">
+              <span className="landing-brand-icon" aria-hidden="true">🏠</span>
+              <span className="landing-brand-name">Nest</span>
+            </div>
+            {googleClientId && (
               <a
                 className="google-signin-top"
                 href="/api/auth/google/start"
@@ -639,19 +643,44 @@ export default function NestApp() {
                   </>
                 )}
               </a>
-            </div>
-          )}
-          <div className="login-card google-only-card">
-            <div className="brand-block">
-              <div className="brand-icon">🏠</div>
-              <div className="brand-nm">Nest</div>
-              <div className="brand-tag">Shared living, simplified</div>
-            </div>
-            <p className="login-helper">Keep track of chores and shared expenses with your roommates, all in one place.</p>
+            )}
+          </header>
+
+          <section className="landing-hero">
+            <h1>Shared living, simplified</h1>
+            <p>Keep track of chores and shared expenses with your roommates, all in one place.</p>
             {loginErr && <div className="err" role="alert">{loginErr}</div>}
             {!googleClientId && <p className="google-config-note">Google Sign-In needs a client ID.</p>}
-          </div>
-        </div>
+          </section>
+
+          <section className="landing-callout">
+            <span className="landing-callout-icon" aria-hidden="true">🏠</span>
+            <div>
+              <div className="landing-eyebrow">Get started</div>
+              <h2>Start with your house.</h2>
+              <p>Create a house and invite your roommates to unlock everything Nest has to offer.</p>
+            </div>
+          </section>
+
+          <section className="landing-features" aria-label="Features">
+            <article className="feature-card">
+              <span className="feature-icon" aria-hidden="true">🧹</span>
+              <h3>Chores, on rotation.</h3>
+              <p>Choose how many weeks to plan for, add your chores, and Nest builds a weekly rotation for you and your roommates.</p>
+              <p className="feature-note">Best for households that rotate chores each week.</p>
+            </article>
+            <article className="feature-card">
+              <span className="feature-icon" aria-hidden="true">💸</span>
+              <h3>Expenses, settled.</h3>
+              <p>No more keeping a mental tab of who paid for what. Nest tracks shared costs between roommates, whether you split with one person or the whole house.</p>
+            </article>
+            <article className="feature-card">
+              <span className="feature-icon" aria-hidden="true">📄</span>
+              <h3>Your agreement, always handy.</h3>
+              <p>Upload your housing agreement so every roommate can find it whenever they need it.</p>
+            </article>
+          </section>
+        </main>
       </div>
     );
   }

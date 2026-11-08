@@ -69,22 +69,44 @@ button {
 }
 
 .login-wrap {
-  position: relative;
+  max-width: min(100%, 960px);
   display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: clamp(18px, 5vw, 36px);
-  padding-top: calc(clamp(12px, 2.5vw, 20px) + 64px);
+  flex-direction: column;
+  gap: clamp(28px, 5vw, 44px);
+  padding: clamp(14px, 2.5vw, 22px) clamp(16px, 4vw, 40px) clamp(28px, 5vw, 48px);
   background: var(--bg-primary);
 }
 
-.login-topbar {
-  position: absolute;
-  top: clamp(12px, 2.5vw, 20px);
-  right: clamp(12px, 2.5vw, 20px);
-  left: clamp(12px, 2.5vw, 20px);
+/* Header: brand top-left, sign-in top-right */
+.landing-header {
   display: flex;
-  justify-content: flex-end;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.landing-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.landing-brand-icon {
+  width: 40px;
+  height: 40px;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 10px;
+  background: var(--green);
+  font-size: 20px;
+}
+
+.landing-brand-name {
+  font-size: 20px;
+  font-weight: 600;
 }
 
 .google-signin-top {
@@ -123,63 +145,133 @@ button {
   display: none;
 }
 
-.login-card {
-  width: 100%;
-  max-width: 380px;
-  padding: clamp(24px, 5vw, 34px) clamp(20px, 5vw, 30px);
-  background: var(--bg-primary);
-  border: 0.5px solid var(--border-tertiary);
-  border-radius: var(--radius-lg);
+/* Hero */
+.landing-hero {
+  max-width: 600px;
+  margin: 0 auto;
+  padding-top: clamp(4px, 3vw, 28px);
+  text-align: center;
 }
 
-.google-only-card {
-  max-width: 560px;
-  padding: clamp(34px, 7vw, 48px) clamp(22px, 5vw, 34px);
-  background: transparent;
-  border-color: transparent;
-  box-shadow: none;
+.landing-hero h1 {
+  font-size: clamp(30px, 5.5vw, 46px);
+  font-weight: 600;
+  line-height: 1.12;
+  letter-spacing: -0.02em;
 }
 
-.google-only-card .brand-block {
-  margin-bottom: 14px;
-}
-
-.login-helper {
-  max-width: 34ch;
-  margin: 0 auto 22px;
+.landing-hero p {
+  max-width: 40ch;
+  margin: 14px auto 0;
   color: var(--text-secondary);
-  font-size: 16px;
-  line-height: 1.5;
-  text-align: center;
+  font-size: clamp(15px, 2vw, 18px);
+  line-height: 1.55;
 }
 
-.brand-block {
-  text-align: center;
-  margin-bottom: 24px;
+.landing-hero .err,
+.landing-hero .google-config-note {
+  margin-top: 16px;
+  font-size: 13px;
 }
 
-.brand-icon {
-  width: 72px;
-  height: 72px;
+/* Get started callout */
+.landing-callout {
+  display: flex;
+  align-items: flex-start;
+  gap: 16px;
+  padding: clamp(16px, 3vw, 22px) clamp(16px, 3vw, 24px);
+  border: 0.5px solid rgba(59, 109, 17, 0.25);
+  border-radius: var(--radius-lg);
+  background: var(--green-light);
+}
+
+.landing-callout-icon {
+  width: 44px;
+  height: 44px;
+  flex-shrink: 0;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  margin-bottom: 10px;
-  border-radius: 12px;
+  border-radius: 10px;
   background: var(--green);
-  color: var(--green-light);
-  font-size: 32px;
+  font-size: 22px;
 }
 
-.brand-nm {
-  font-size: 34px;
-  font-weight: 500;
+.landing-eyebrow {
+  margin-bottom: 4px;
+  color: var(--green);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
 }
 
-.brand-tag {
-  margin-top: 6px;
+.landing-callout h2 {
+  color: var(--green-dark);
+  font-size: 18px;
+  font-weight: 600;
+}
+
+.landing-callout p {
+  margin-top: 4px;
+  color: var(--green-dark);
+  font-size: 15px;
+  line-height: 1.5;
+}
+
+/* Feature cards */
+.landing-features {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 14px;
+}
+
+.feature-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: clamp(18px, 3vw, 22px);
+  border: 0.5px solid var(--border-tertiary);
+  border-radius: var(--radius-lg);
+  background: var(--bg-secondary);
+}
+
+.feature-icon {
+  width: 42px;
+  height: 42px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 4px;
+  border: 0.5px solid var(--border-tertiary);
+  border-radius: 10px;
+  background: var(--bg-primary);
+  font-size: 20px;
+}
+
+.feature-card h3 {
+  font-size: 17px;
+  font-weight: 600;
+}
+
+.feature-card p {
   color: var(--text-secondary);
-  font-size: 16px;
+  font-size: 14px;
+  line-height: 1.55;
+}
+
+.feature-card .feature-note {
+  margin-top: auto;
+  padding-top: 6px;
+  color: var(--green);
+  font-size: 13px;
+  font-style: italic;
+}
+
+@media (min-width: 760px) {
+  .landing-features {
+    grid-template-columns: repeat(3, 1fr);
+  }
 }
 
 .auth-tabs {
@@ -1455,16 +1547,8 @@ button {
   }
 
   .login-wrap {
-    max-width: 700px;
+    max-width: 960px;
     min-height: min(640px, calc(100dvh - 64px));
-  }
-
-  .login-card {
-    max-width: 420px;
-  }
-
-  .google-only-card {
-    max-width: 390px;
   }
 
   .content {
@@ -1515,47 +1599,24 @@ button {
     box-shadow: none;
   }
 
-  .login-card {
-    max-width: none;
-    padding: 28px 22px;
+  .landing-brand-icon {
+    width: 36px;
+    height: 36px;
+    font-size: 18px;
   }
 
-  .google-only-card {
-    width: min(100%, 360px);
-    margin: auto;
-    padding: 32px 22px;
+  .landing-brand-name {
+    font-size: 18px;
   }
 
-  .google-only-card .brand-block {
-    margin-bottom: 12px;
+  .landing-callout {
+    gap: 12px;
   }
 
-  .brand-icon {
-    width: 50px;
-    height: 50px;
-    font-size: 22px;
-  }
-
-  .brand-nm {
-    font-size: 24px;
-  }
-
-  .login-helper {
-    margin-bottom: 20px;
-    font-size: 14px;
-  }
-
-  .brand-tag {
-    font-size: 13px;
-  }
-
-  .google-mark {
-    width: 18px;
-    height: 18px;
-  }
-
-  .login-wrap {
-    padding-top: 64px;
+  .landing-callout-icon {
+    width: 38px;
+    height: 38px;
+    font-size: 19px;
   }
 
   .google-signin-top {
