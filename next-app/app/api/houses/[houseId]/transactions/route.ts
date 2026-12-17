@@ -1,7 +1,9 @@
 import { getCurrentUser } from "@/lib/auth";
 import { ok, route } from "@/lib/api";
 import { prisma } from "@/lib/prisma";
+import { withLock } from "@/lib/lock";
 import { transactionResponse } from "@/lib/serializers";
+import { parseAmount } from "@/lib/validation";
 import { DEFAULT_CURRENCY, isValidCurrency } from "@/lib/currencies";
 
 async function ensureMember(userId: string, houseId: string) {
@@ -42,32 +44,38 @@ export async function POST(request: Request, { params }: { params: { houseId: st
     const body = await request.json();
     const fromUserId = String(body.fromUserId || "");
     const toUserId = String(body.toUserId || "");
-    const amount = Number(body.amount || 0);
     const currency = String(body.currency || DEFAULT_CURRENCY).toUpperCase();
     const description = String(body.description || "").trim();
     const date = body.date ? new Date(String(body.date)) : new Date();
-    if (!fromUserId || !toUserId || !amount || !description) throw new Error("Transaction details are required");
+    if (!fromUserId || !toUserId || !body.amount || !description) throw new Error("Transaction details are required");
+    const amount = parseAmount(body.amount);
+    if (fromUserId === toUserId) throw new Error("You can't add an expense with yourself.");
+    if (user.id !== fromUserId && user.id !== toUserId) throw new Error("You can only add expenses that you are part of.");
     if (!isValidCurrency(currency)) throw new Error("Please select a valid currency");
     if (Number.isNaN(date.getTime())) throw new Error("Please select a valid date");
     await ensureMember(fromUserId, params.houseId);
     await ensureMember(toUserId, params.houseId);
     const { start, end } = dayRange(date);
-    const duplicate = await prisma.transaction.findFirst({
-      where: {
-        houseId: params.houseId,
-        fromUserId,
-        toUserId,
-        amount,
-        currency,
-        description: { equals: description, mode: "insensitive" },
-        date: { gte: start, lt: end },
-        paid: false,
-      },
-    });
-    if (duplicate) throw new Error("There seems to be a duplicate expense. Please recheck.");
-    const txn = await prisma.transaction.create({
-      data: { houseId: params.houseId, fromUserId, toUserId, amount, currency, description, date: start, paid: false, paidConfirmationRequested: false },
-      include: includeUsers,
+    // Identical expenses sent at the same moment are handled one at a time, so the second is caught as a duplicate.
+    const lockKey = JSON.stringify(["expense", params.houseId, fromUserId, toUserId, amount, currency, description.toLowerCase(), start]);
+    const txn = await withLock(lockKey, async (tx) => {
+      const duplicate = await tx.transaction.findFirst({
+        where: {
+          houseId: params.houseId,
+          fromUserId,
+          toUserId,
+          amount,
+          currency,
+          description: { equals: description, mode: "insensitive" },
+          date: { gte: start, lt: end },
+          paid: false,
+        },
+      });
+      if (duplicate) throw new Error("There seems to be a duplicate expense. Please recheck.");
+      return tx.transaction.create({
+        data: { houseId: params.houseId, fromUserId, toUserId, amount, currency, description, date: start, paid: false, paidConfirmationRequested: false },
+        include: includeUsers,
+      });
     });
     return ok(transactionResponse(txn));
   });

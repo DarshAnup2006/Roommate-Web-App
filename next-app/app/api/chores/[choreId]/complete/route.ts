@@ -1,6 +1,7 @@
 import { getCurrentUser } from "@/lib/auth";
 import { ok, route } from "@/lib/api";
 import { prisma } from "@/lib/prisma";
+import { parseWeeks } from "@/lib/validation";
 
 export async function POST(request: Request, { params }: { params: { choreId: string } }) {
   return route(async () => {
@@ -12,7 +13,7 @@ export async function POST(request: Request, { params }: { params: { choreId: st
     });
     if (!member) throw new Error("Chore not found");
     const body = await request.json();
-    const weekNumber = Number(body.weekNumber || 1);
+    const weekNumber = parseWeeks(body.weekNumber ?? 1);
     const completed = body.completed === undefined ? true : Boolean(body.completed);
     const completion = await prisma.choreCompletion.upsert({
       where: { choreId_userId_weekNumber: { choreId: chore.id, userId: user.id, weekNumber } },

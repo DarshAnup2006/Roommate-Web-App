@@ -65,17 +65,19 @@ Prisma client (lib/prisma.ts)  ──►  PostgreSQL (prisma/schema.prisma)
 ### `next-app/components/`
 | File | Purpose |
 |---|---|
-| `NestApp.tsx` | The entire frontend. It handles the login/signup screen, loads the user's houses, chores, transactions and invites, and renders the four tabs (Chores, Expenses, Agreement, House) plus every modal (create house, add chore, add expense, remove member, delete account, and so on). All server calls go through a small `api()` helper that calls `fetch` and raises the error message returned by the server. It also calculates chore rotation and per-currency balances on the client. |
+| `NestApp.tsx` | The entire frontend. It handles the login screen, loads the user's houses, chores, transactions and invites, and renders the four tabs (Chores, Expenses, Agreement, House) plus every modal (create house, add chore, add expense, remove member, delete account, and so on). All server calls go through a small `api()` helper that calls `fetch` and raises the error message returned by the server. It also calculates chore rotation and per-currency balances on the client. |
 
 ### `next-app/lib/`: shared server helpers
 | File | Purpose |
 |---|---|
 | `prisma.ts` | Creates one shared Prisma client, connected to Postgres through the `pg` adapter. In development it reuses the same client across hot reloads so connections don't pile up. |
-| `auth.ts` | Session handling. Creates and checks HMAC-signed session tokens (signed with `SESSION_SECRET`, valid for 7 days), sets and clears the `nest.session` cookie, and provides `getCurrentUser()`, which throws if no one is logged in. |
+| `auth.ts` | Session handling. Creates and checks HMAC-signed session tokens (signed with `SESSION_SECRET`, valid for 7 days), sets and clears the `nest.session` cookie, provides `getCurrentUser()`, which throws if no one is logged in, and `endCurrentSession()`, which logs out the current device. |
 | `googleAuth.ts` | Google sign-in helpers. Reads the Google client ID and secret, builds the OAuth redirect URL, and in `findOrCreateGoogleUser()` verifies Google's ID token, then finds the user by email or creates a new account. |
 | `houseAuth.ts` | House permission checks. `getMembership()` makes sure the user is an active member, and `requireAdmin()` makes sure they're an admin. `cleanupMemberHouseData()` deletes a member's transactions and chore check-offs when they leave a house. |
 | `api.ts` | Response helpers (`ok`, `message`, and so on) plus `route()`, a wrapper that catches any error thrown in a handler and turns it into a JSON error (401 for auth problems, otherwise 400). |
 | `serializers.ts` | Turns database records (user, house, invite, chore, transaction) into the JSON the frontend expects. For example, it groups chore completions by week. |
+| `validation.ts` | Checks amounts, week numbers and chore difficulty. Throws a clear error if a value isn't allowed. |
+| `lock.ts` | `withLock()` makes identical requests run one at a time, so duplicate expenses or invites can't be created at the same moment. |
 | `currencies.ts` | List of world currencies, plus helpers to validate a currency code, format labels and sort currencies. Used by both the expense form and the transactions API. |
 
 ### `next-app/app/api/`: backend endpoints
@@ -84,9 +86,7 @@ Each `route.ts` exports functions named after HTTP methods (`GET`, `POST`, `PATC
 **Auth**
 | Route file | Endpoints |
 |---|---|
-| `auth/signup/route.ts` | `POST`: create an account (password hashed with bcrypt) and log in. |
-| `auth/login/route.ts` | `POST`: check email and password, then set the session cookie. |
-| `auth/logout/route.ts` | `POST`: clear the session cookie. |
+| `auth/logout/route.ts` | `POST`: clear the session cookie and record that session as logged out, so a copy of the cookie stops working. |
 | `auth/me/route.ts` | `GET`: return the logged-in user. The frontend calls this on load to restore the session. |
 | `auth/account/route.ts` | `DELETE`: delete your account. Hands off creator/admin roles in each house first, and deletes any house you were the last member of. |
 | `auth/google/start/route.ts` | `GET`: start Google sign-in. Saves a random `state` value in a cookie and redirects to Google. |
@@ -130,8 +130,8 @@ Each `route.ts` exports functions named after HTTP methods (`GET`, `POST`, `PATC
 ### `next-app/prisma/`: database
 | File | Purpose |
 |---|---|
-| `schema.prisma` | The database schema. Models: `User`, `House`, `HouseMember` (role and status), `HouseInvite`, `Chore`, `ChoreCompletion` (per user, per week), `Transaction`, `TransactionHidden` and `HouseAgreement` (the PDF, stored as bytes). Deleting a house or user cascades to its related records. |
-| `migrations/*/migration.sql` | The SQL history of schema changes, in date order: the initial tables, house admins, payment confirmation, hiding transactions, agreement PDFs, chore weeks and transaction currency. Prisma applies these with `prisma migrate deploy`. Never edit or delete past migrations. |
+| `schema.prisma` | The database schema. Models: `User`, `House`, `HouseMember` (role and status), `HouseInvite`, `Chore`, `ChoreCompletion` (per user, per week), `Transaction`, `TransactionHidden`, `HouseAgreement` (the PDF, stored as bytes) and `RevokedSession` (logged-out sessions). Deleting a house or user cascades to its related records. |
+| `migrations/*/migration.sql` | The SQL history of schema changes, in date order: the initial tables, house admins, payment confirmation, hiding transactions, agreement PDFs, chore weeks, transaction currency and logged-out sessions. Prisma applies these with `prisma migrate deploy`. Never edit or delete past migrations. |
 | `migrations/migration_lock.toml` | Records that the migrations target PostgreSQL. |
 
 ---

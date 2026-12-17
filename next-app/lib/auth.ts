@@ -1,4 +1,4 @@
-import { createHmac, timingSafeEqual } from "crypto";
+import { createHash, createHmac, timingSafeEqual } from "crypto";
 import { cookies } from "next/headers";
 import { prisma } from "@/lib/prisma";
 
@@ -63,11 +63,35 @@ export function clearSessionCookie() {
   cookies().delete(COOKIE_NAME);
 }
 
+// Only the signed payload is hashed, so extra text added to a token can't avoid the check.
+function sessionTokenHash(token: string) {
+  return createHash("sha256").update(token.split(".")[0]).digest("hex");
+}
+
+/** Logs out this device: clears the cookie and makes sure copies of it stop working. */
+export async function endCurrentSession() {
+  const token = cookies().get(COOKIE_NAME)?.value;
+  clearSessionCookie();
+  const session = readSessionToken(token);
+  if (!token || !session) return;
+  const tokenHash = sessionTokenHash(token);
+  // skipDuplicates: if this login was already recorded (e.g. a double-click on Log out), do nothing instead of erroring.
+  await prisma.revokedSession.createMany({
+    data: [{ tokenHash, expiresAt: new Date(session.exp) }],
+    skipDuplicates: true,
+  });
+  // Expired tokens are rejected anyway, so their records are no longer needed.
+  await prisma.revokedSession.deleteMany({ where: { expiresAt: { lt: new Date() } } });
+}
+
 export async function getCurrentUser() {
   const token = cookies().get(COOKIE_NAME)?.value;
   const session = readSessionToken(token);
-  if (!session) throw new Error("Unauthorized");
-  const user = await prisma.user.findUnique({ where: { id: session.userId } });
-  if (!user) throw new Error("Unauthorized");
+  if (!token || !session) throw new Error("Unauthorized");
+  const [user, revoked] = await Promise.all([
+    prisma.user.findUnique({ where: { id: session.userId } }),
+    prisma.revokedSession.findUnique({ where: { tokenHash: sessionTokenHash(token) } }),
+  ]);
+  if (!user || revoked) throw new Error("Unauthorized");
   return user;
 }
