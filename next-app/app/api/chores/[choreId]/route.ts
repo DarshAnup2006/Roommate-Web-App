@@ -1,6 +1,7 @@
 import { getCurrentUser } from "@/lib/auth";
 import { ok, route } from "@/lib/api";
 import { prisma } from "@/lib/prisma";
+import { parseWeeks } from "@/lib/validation";
 
 const DELETE_CONDITION_MESSAGE = "Chores can only be deleted once they have been marked complete for the week you're viewing.";
 
@@ -15,8 +16,9 @@ export async function DELETE(request: Request, { params }: { params: { choreId: 
     });
     if (!member || member.status !== "ACTIVE") throw new Error("Chore not found");
 
-    const weekNumber = Number(new URL(request.url).searchParams.get("weekNumber"));
-    if (!Number.isFinite(weekNumber)) throw new Error(DELETE_CONDITION_MESSAGE);
+    const weekParam = new URL(request.url).searchParams.get("weekNumber");
+    if (!weekParam) throw new Error(DELETE_CONDITION_MESSAGE);
+    const weekNumber = parseWeeks(weekParam);
     const completion = await prisma.choreCompletion.findFirst({
       where: { choreId: chore.id, weekNumber, completed: true },
     });

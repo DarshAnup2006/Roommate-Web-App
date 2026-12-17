@@ -145,3 +145,11 @@ model HouseAgreement {
   uploaderId String?
   uploader   User? @relation("AgreementUploader", fields: [uploaderId], references: [id], onDelete: SetNull)
 }
+
+model RevokedSession {
+  tokenHash String   @id
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  @@index([expiresAt])
+}

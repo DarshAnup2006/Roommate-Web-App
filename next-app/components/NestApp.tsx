@@ -1,10 +1,10 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { CURRENCIES_FOR_SELECT, DEFAULT_CURRENCY, currencyLabel, sortCurrencyCodes } from "@/lib/currencies";
+import { MAX_WEEKS, parseWeeks } from "@/lib/validation";
 
 type Tab = "chores" | "expenses" | "agreement" | "house";
-type AuthTab = "login" | "signup";
 type Member = { id: string; userId: string; name: string; email: string; status: string; role: string; isCreator: boolean };
 type House = { id: string; name: string; choreWeeks: number; creatorId: string; members: Member[] };
 type Chore = { id: string; name: string; difficulty: number; doneByWeek: Record<number, string[]> };
@@ -133,7 +133,6 @@ function normalizedAmount(value: number) {
 
 export default function NestApp() {
   const [page, setPage] = useState<"login" | "app">("login");
-  const [authTab, setAuthTab] = useState<AuthTab>("login");
   const [currentUser, setCurrentUser] = useState<User | null>(null);
   const [loginErr, setLoginErr] = useState("");
   const [appErr, setAppErr] = useState("");
@@ -170,6 +169,11 @@ export default function NestApp() {
   const [memberToRemove, setMemberToRemove] = useState<Member | null>(null);
   const [showUserMenu, setShowUserMenu] = useState(false);
 
+  // The house whose PDF is on screen, and how many times each house's PDF was
+  // changed here. Used to ignore PDF details that were loaded before a change.
+  const agreementHouse = useRef<string | null>(null);
+  const agreementChanges = useRef<Record<string, number>>({});
+
   const house = houses.find((item) => item.id === activeHouse) || houses[0] || null;
   const me = house?.members.find((member) => member.userId === currentUser?.id);
   const googleClientId = process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID || "";
@@ -180,6 +184,11 @@ export default function NestApp() {
     setPdfViewUrl(file?.viewUrl || null);
     setPdfCanDelete(Boolean(file?.canDelete));
     setPdfInputKey((value) => value + 1);
+  }
+
+  function applyAgreementChange(houseId: string, file: AgreementFile) {
+    agreementChanges.current[houseId] = (agreementChanges.current[houseId] || 0) + 1;
+    if (agreementHouse.current === houseId) setAgreementFile(file);
   }
 
   function arrayBufferToBase64(buffer: ArrayBuffer) {
@@ -200,13 +209,15 @@ export default function NestApp() {
   }
 
   async function loadHouseData(houseId: string, sourceHouses = houses) {
+    agreementHouse.current = houseId;
+    const changesBefore = agreementChanges.current[houseId] || 0;
     const [rawChores, rawTxns, agreement, rawInvites] = await Promise.all([
       api<any[]>(`/api/houses/${houseId}/chores`),
       api<any[]>(`/api/houses/${houseId}/transactions`),
       api<AgreementFile>(`/api/houses/${houseId}/agreement`),
       api<PendingInvite[]>(`/api/houses/${houseId}/invites`),
     ]);
-    setAgreementFile(agreement);
+    if (agreementHouse.current === houseId && (agreementChanges.current[houseId] || 0) === changesBefore) setAgreementFile(agreement);
     setHouseInvites((prev) => ({ ...prev, [houseId]: rawInvites }));
     const currentHouse = sourceHouses.find((item) => item.id === houseId) || house;
     setChores((prev) => ({
@@ -327,6 +338,7 @@ export default function NestApp() {
       });
   }
 
+  // Totals stay unrounded. Rounding is only used to decide whether a balance is settled.
   function netBalByCurrency(a: string, b: string) {
     const totals: Record<string, number> = {};
     for (const txn of house ? txns[house.id] || [] : []) {
@@ -334,37 +346,15 @@ export default function NestApp() {
       if (txn.from === a && txn.to === b) totals[txn.currency] = (totals[txn.currency] || 0) + txn.amount;
       else if (txn.from === b && txn.to === a) totals[txn.currency] = (totals[txn.currency] || 0) - txn.amount;
     }
-    return sortCurrencyCodes(Object.keys(totals).filter((currency) => totals[currency] !== 0)).map((currency) => ({
+    return sortCurrencyCodes(Object.keys(totals).filter((currency) => normalizedAmount(totals[currency]) !== 0)).map((currency) => ({
       currency,
       amount: totals[currency],
     }));
   }
 
-  async function loginOrSignup(form: FormData) {
-    setAuthLoading(true);
-    setLoginErr("");
-    try {
-      const payload = Object.fromEntries(form.entries());
-      if (authTab === "signup" && payload.password !== payload.confirm) throw new Error("Passwords do not match");
-      const result = await api<{ user: User }>(`/api/auth/${authTab}`, {
-        method: "POST",
-        body: JSON.stringify(payload),
-      });
-      setCurrentUser(result.user);
-      setInviteMsg("");
-      setTabState("house");
-      setPage("app");
-    } catch (error) {
-      setLoginErr(error instanceof Error ? error.message : "Authentication failed");
-    } finally {
-      setAuthLoading(false);
-    }
-  }
-
   async function logout() {
     await api("/api/auth/logout", { method: "POST" }).catch(() => null);
     setCurrentUser(null);
-    setAuthTab("login");
     setPage("login");
     setHouses([]);
     setInvites([]);
@@ -375,7 +365,6 @@ export default function NestApp() {
   async function deleteAccount() {
     await api("/api/auth/account", { method: "DELETE" });
     setCurrentUser(null);
-    setAuthTab("login");
     setPage("login");
     setHouses([]);
     setInvites([]);
@@ -423,7 +412,7 @@ export default function NestApp() {
         setInviteMsg(result.message);
       }
       if (modal === "set-weeks" && activeHouse) {
-        const value = Math.max(1, Math.min(52, Number(modalInput || 3)));
+        const value = parseWeeks(modalInput || 3);
         await api<House>(`/api/houses/${activeHouse}`, {
           method: "PATCH",
           body: JSON.stringify({ choreWeeks: value }),
@@ -436,7 +425,7 @@ export default function NestApp() {
       setModalInput("");
       await loadApp(preferredHouseId);
     } catch (error) {
-      if (modal === "add-member") setModalErr(error instanceof Error ? error.message : "Action failed");
+      if (modal === "add-member" || modal === "set-weeks") setModalErr(error instanceof Error ? error.message : "Action failed");
       else setAppErr(error instanceof Error ? error.message : "Action failed");
     }
   }
@@ -503,7 +492,11 @@ export default function NestApp() {
       date: txnForm.date,
     };
     if (hasDuplicateExpense(body)) return setTxnForm((prev) => ({ ...prev, err: "There seems to be a duplicate expense. Please recheck." }));
-    await api(`/api/houses/${house.id}/transactions`, { method: "POST", body: JSON.stringify(body) });
+    try {
+      await api(`/api/houses/${house.id}/transactions`, { method: "POST", body: JSON.stringify(body) });
+    } catch (error) {
+      return setTxnForm((prev) => ({ ...prev, err: error instanceof Error ? error.message : "Could not add this expense." }));
+    }
     setModal(null);
     setTxnForm({ memberId: "", desc: "", amount: "", currency: DEFAULT_CURRENCY, date: today(), direction: "you-get", err: "" });
     await loadHouseData(house.id);
@@ -534,14 +527,18 @@ export default function NestApp() {
       return setGroupTxnForm((prev) => ({ ...prev, err: "There seems to be a duplicate expense. Please recheck." }));
     }
 
-    await Promise.all(
-      generatedTxns.map((body) =>
-        api(`/api/houses/${house.id}/transactions`, {
-          method: "POST",
-          body: JSON.stringify(body),
-        }),
-      ),
-    );
+    try {
+      await Promise.all(
+        generatedTxns.map((body) =>
+          api(`/api/houses/${house.id}/transactions`, {
+            method: "POST",
+            body: JSON.stringify(body),
+          }),
+        ),
+      );
+    } catch (error) {
+      return setGroupTxnForm((prev) => ({ ...prev, err: error instanceof Error ? error.message : "Could not add this expense." }));
+    }
     setModal(null);
     setGroupTxnForm({ desc: "", amount: "", currency: DEFAULT_CURRENCY, date: today(), memberIds: [], err: "" });
     setExpenseMode("single");
@@ -612,7 +609,7 @@ export default function NestApp() {
     const selectedCount = new Set([...groupTxnForm.memberIds, ...(me ? [me.id] : [])]).size;
     if (!selectedCount || amount <= 0) return "Select members to preview each person's share.";
     const share = Math.round((amount / selectedCount) * 100) / 100;
-    return `Each selected member's share: $${share.toFixed(2)}`;
+    return `Each selected member's share: ${groupTxnForm.currency} ${share.toFixed(2)}`;
   }
 
   if (loading && !currentUser) return <div className="app-root"><div className="login-wrap"><div className="card">Loading...</div></div></div>;
@@ -700,7 +697,7 @@ export default function NestApp() {
     return (
       <>
         <div className="chore-controls">
-          <button className="set-weeks-btn" onClick={() => { setModalInput(String(totalWeeks)); setModal("set-weeks"); }}><span>Set number of weeks</span></button>
+          <button className="set-weeks-btn" onClick={() => { setModalErr(""); setModalInput(String(totalWeeks)); setModal("set-weeks"); }}><span>Set number of weeks</span></button>
           <button className="add-chore-bar" onClick={() => setModal("add-chore")}>Add a chore +</button>
         </div>
         <div className="week-nav">
@@ -870,7 +867,7 @@ export default function NestApp() {
           method: "POST",
           body: JSON.stringify({ fileName: file.name, mimeType: file.type || "application/pdf", data }),
         });
-        setAgreementFile(agreement);
+        applyAgreementChange(house.id, agreement);
       } catch (error) {
         setAppErr(error instanceof Error ? error.message : "Could not upload PDF");
         setPdfInputKey((value) => value + 1);
@@ -880,7 +877,7 @@ export default function NestApp() {
     async function deletePdf() {
       if (!house) return;
       await api(`/api/houses/${house.id}/agreement`, { method: "DELETE" });
-      setAgreementFile(null);
+      applyAgreementChange(house.id, null);
     }
 
     return (
@@ -1092,7 +1089,7 @@ export default function NestApp() {
           {modal === "delete-account-admin-block" && <><div className="modal-title">Appoint another admin first</div><p style={{ fontSize: 13, color: "var(--text-secondary)", marginBottom: 12 }}><strong>You are the last admin of an active house. Make another member an admin first before deleting your account.</strong></p></>}
           {modal === "delete-account" && <><div className="modal-title">Delete account?</div><p style={{ fontSize: 13, color: "var(--text-secondary)", marginBottom: 12 }}>This change will be permanent. You will need to sign up again if you change your mind. Are you sure you want to delete your account?</p></>}
           {modal === "delete-house" && house && <><div className="modal-title">Delete house?</div><p style={{ fontSize: 13, color: "var(--text-secondary)", marginBottom: 12 }}>{`"${house.name}" and all of its chores, expenses, invites, and members will be permanently deleted.`}</p></>}
-          {modal === "set-weeks" && <><div className="modal-title">Set number of weeks</div><input className="modal-input" type="number" min={1} max={52} value={modalInput} onChange={(event) => setModalInput(event.target.value)} /></>}
+          {modal === "set-weeks" && <><div className="modal-title">Set number of weeks</div><input className="modal-input" type="number" min={1} max={MAX_WEEKS} step={1} value={modalInput} onChange={(event) => { setModalErr(""); setModalInput(event.target.value); }} />{modalErr && <div className="modal-err">{modalErr}</div>}</>}
           {modal === "add-chore" && <><div className="modal-title">Add a chore</div><div className="modal-field"><label>Chore name</label><input className="modal-input" value={newChoreName} onChange={(event) => setNewChoreName(event.target.value)} /></div><div className="modal-field"><label>Difficulty (from 1 to 5)</label><div className="difficulty-slider-row"><div className="difficulty-slider-wrap"><input className="difficulty-slider" type="range" min={1} max={5} step={1} value={newChoreDifficulty || "1"} onChange={(event) => setNewChoreDifficulty(event.target.value)} /><div className="difficulty-number-line">{[1, 2, 3, 4, 5].map((value) => <span key={value}>{value}</span>)}</div></div><span className="difficulty-value">{newChoreDifficulty || "1"}</span></div></div></>}
           {modal === "delete-chore" && <><div className="modal-title">Delete chore?</div><p style={{ fontSize: 13, color: "var(--text-secondary)", marginBottom: 12 }}>{choreToDelete ? `"${choreToDelete.name}" will be permanently removed.` : "This chore will be permanently removed."}</p></>}
           {modal === "delete-chore-blocked" && <><div className="modal-title" style={{ color: "var(--text-danger)" }}>Can&rsquo;t delete yet</div><p style={{ fontSize: 13, color: "var(--text-secondary)", marginBottom: 12 }}>{choreToDelete ? `"${choreToDelete.name}" can only be deleted once it has been marked complete for Week ${choreWeek}.` : `Chores can only be deleted once they have been marked complete for Week ${choreWeek}.`}</p></>}

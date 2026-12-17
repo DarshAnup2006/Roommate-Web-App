@@ -22,8 +22,10 @@ function base64url(input: string | Buffer) {
   return Buffer.from(input).toString("base64url");
 }
 
+// The "pdf-view:" prefix keeps these signatures different from login session
+// signatures, so a PDF link can never be used as a login.
 function sign(payload: string) {
-  return createHmac("sha256", secret()).update(payload).digest("base64url");
+  return createHmac("sha256", secret()).update(`pdf-view:${payload}`).digest("base64url");
 }
 
 function createPdfViewToken(userId: string, houseId: string) {
@@ -47,6 +49,14 @@ function readPdfViewToken(token?: string | null) {
   const payload = JSON.parse(Buffer.from(encoded, "base64url").toString("utf8")) as PdfViewTokenPayload;
   if (payload.exp < Date.now()) return null;
   return payload;
+}
+
+// Headers only allow basic characters, so the full name is sent in encoded form
+// with a plain fallback for older browsers.
+function inlineDisposition(fileName: string) {
+  const fallback = fileName.replace(/[^\x20-\x7e]/g, "_").replace(/["\\]/g, "");
+  const encoded = encodeURIComponent(fileName).replace(/['()*]/g, (char) => `%${char.charCodeAt(0).toString(16).toUpperCase()}`);
+  return `inline; filename="${fallback}"; filename*=UTF-8''${encoded}`;
 }
 
 async function ensureMember(userId: string, houseId: string) {
@@ -114,7 +124,7 @@ export async function GET(request: Request, { params }: { params: { houseId: str
       return new Response(data, {
         headers: {
           "Content-Type": agreement.mimeType,
-          "Content-Disposition": `inline; filename="${agreement.fileName.replace(/"/g, "")}"`,
+          "Content-Disposition": inlineDisposition(agreement.fileName),
           "Cache-Control": "private, no-store",
         },
       });

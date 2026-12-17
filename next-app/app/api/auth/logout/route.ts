@@ -1,9 +1,9 @@
-import { clearSessionCookie } from "@/lib/auth";
+import { endCurrentSession } from "@/lib/auth";
 import { message, route } from "@/lib/api";
 
 export async function POST() {
   return route(async () => {
-    clearSessionCookie();
+    await endCurrentSession();
     return message("Logged out");
   });
 }
